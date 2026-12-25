@@ -2,6 +2,7 @@
 import bpy,bmesh,json,sys,os,numpy as np
 from mathutils import Vector
 names=[f[:-4] for f in sorted(os.listdir('build/cars')) if f.endswith('.npz') and not f.startswith('m_')]
+ar=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []; names=[n for n in names if not ar or n in ar]
 S=1024; TARGET=3700
 for nm in names:
     D=np.load(f'build/cars/{nm}.npz'); P=D['P'];F=D['F'];CH=json.loads(str(D['charts']))
@@ -11,7 +12,7 @@ for nm in names:
     # drop hidden floor pan (kept coarse by decimation anyway)
     bm.to_mesh(me); bm.free()
     ob=bpy.data.objects.new(nm,me); bpy.context.scene.collection.objects.link(ob); bpy.context.view_layer.objects.active=ob
-    m=ob.modifiers.new('d','DECIMATE'); tris=sum(len(p.vertices)-2 for p in me.polygons); m.ratio=TARGET/tris; m.use_collapse_triangulate=True
+    m=ob.modifiers.new('d','DECIMATE'); TARGET=6500 if nm=='fit' else 3700; tris=sum(len(p.vertices)-2 for p in me.polygons); m.ratio=TARGET/tris; m.use_collapse_triangulate=True
     ev=ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     V=np.array([v.co[:] for v in ev.vertices]);T=np.array([p.vertices[:] for p in ev.polygons]); V[np.abs(V[:,1])<2e-3,1]=0; V[:,1]=np.maximum(V[:,1],0)
     n=np.cross(V[T[:,1]]-V[T[:,0]],V[T[:,2]]-V[T[:,0]]); ln=np.linalg.norm(n,axis=1); k=ln>1e-9; T=T[k]; n=n[k]/ln[k][:,None]

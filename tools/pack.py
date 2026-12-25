@@ -96,38 +96,43 @@ def arches(c,l,P,N,U,T):
             for a in an: v=c.f(np.full(500,cx+math.cos(a)*r),ys,np.full(500,max(c.rw+math.sin(a)*r,c.gc+.04))); i=np.argmax(v<0); o.append(ys[i] if v[i]<0 else c.W/2-.06)
             o=np.array(o); return np.convolve(np.pad(o,2,'edge'),np.ones(5)/5,'valid')
         y1,y2=yat(R0+.022),yat(R0+ol); ca,sa=np.cos(an),np.sin(an)
+        if c.name=='fit': y1=np.maximum(y1,y2-.004)+.009; y2=y2+.009
         for r,y,kind in((R0+ol,y2+.001,0),(R0+.012,y1+.006,0),(R0-.004,y1+.002,0),(R0-.004,y1+.002,1),(R0-.002,y1-.22,1)): rows.append((r,y,kind))
+        pairs=((0,1),(1,2),(3,4))
+        if c.name=='fit': rows.append((R0+ol+.006,y2-.035,0)); pairs+=((5,0),)       # close the edge so nothing shows behind the lip
         for sg in(1,-1):
-            for a,b in((0,1),(1,2),(3,4)):
+            for a,b in pairs:
                 q=[];nn=[]
                 for r,y,k in(rows[a],rows[b]):
-                    q.append(np.stack([sg*y,c.rw+sa*r,l/2-(cx+ca*r)],-1)); nn.append(np.stack([np.full(30,sg*1.),sa*.25,-ca*.25],-1) if k==0 else np.stack([sa*0,-sa,ca],-1))
+                    q.append(np.stack([sg*y,c.rw+sa*r,l/2-(cx+ca*r)],-1)); nn.append(np.stack([np.full(30,sg*.3),sa,-ca],-1) if a==5 else np.stack([np.full(30,sg*1.),sa*.25,-ca*.25],-1) if k==0 else np.stack([sa*0,-sa,ca],-1))
                 q=np.concatenate(q);nn=np.concatenate(nn);nn/=np.linalg.norm(nn,axis=1,keepdims=True); t=[]
                 for i in range(29): t+=[(i,i+1,i+31),(i,i+31,i+30)]
                 t=np.array(t); f=np.cross(q[t[0,1]]-q[t[0,0]],q[t[0,2]]-q[t[0,0]]); m=np.array([(np.cross(q[k[1]]-q[k[0]],q[k[2]]-q[k[0]])*nn[k[0]]).sum() for k in t]); t[m<0]=t[m<0][:,::-1]
                 dark=rows[a][2]==1 or c.clad>0; P.append(q);N.append(np.concatenate([nn,nn[:,:1]*0],1));U.append(np.tile(DK if dark else PT,(60,1)));T.append(t+n);n+=60
     return np.concatenate(P),np.concatenate(N),np.concatenate(U),np.concatenate(T)
+def car_mesh(m):
+    from carsdf import Car
+    D=np.load(f'build/cars/m_{m}.npz');V=D['V'];U=D['UV'];T=D['T'];l=SPECS[m]['L']; P=np.stack([V[:,1],V[:,2],l/2-V[:,0]],-1); Q=P*np.array([-1,1,1]); PP=np.concatenate([P,Q]); TT=np.concatenate([T[:,::-1],T+len(P)])
+    # make sure triangles face outwards
+    a=PP[TT];nn=np.cross(a[:,1]-a[:,0],a[:,2]-a[:,0]); c=a.mean(1)-np.array([0,.7,0]); 
+    if (nn*c).sum()<0: TT=TT[:,::-1]
+    car=Car(m,**SPECS[m]); nn=car.normal(V[:,0],V[:,1]+1e-4,V[:,2],.012); gm=np.asarray(Image.open(f'build/cars/{m}_n.png'))[...,3]; sz=gm.shape[0]; gv=gm[(U[:,1]*sz).astype(int).clip(0,sz-1),(U[:,0]*sz).astype(int).clip(0,sz-1)]<130; nn[gv]=car.normal(V[gv,0],V[gv,1]+1e-4,V[gv,2],.07); nn[V[:,1]<1e-3,1]=0
+    if 'rglass' in SPECS[m]:                     # near-flat tailgate glass: gentle analytic curvature instead of noisy normals
+        rg=gv&(V[:,0]>car.L*.8)&(nn[:,0]>.75); a=nn[rg].mean(0); nn[rg]=np.stack([np.full(rg.sum(),a[0]),.16*V[rg,1]/(car.W/2),np.full(rg.sum(),a[2])],-1)
+    nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9; nt=np.stack([nn[:,1],nn[:,2],-nn[:,0]],-1); NN=np.concatenate([nt,nt*np.array([-1,1,1])]); NN=np.concatenate([NN,np.zeros((len(NN),1))],1)
+    PP,NN,UU,TT=arches(car,l,PP,NN,np.concatenate([U,U]),TT)
+    cp,cn,cc,ct,CB[m]=cabin(car); gt=glass_tris(m,UU,TT); nb=len(PP); cv=lambda a:np.stack([a[:,1],a[:,2],-a[:,0]],-1)
+    PP=np.concatenate([PP,cv(cp)+np.array([0,0,l/2])]); NN=np.concatenate([NN,np.concatenate([cv(cn),np.zeros((len(cn),1))],1)]); UU=np.concatenate([UU,np.zeros((len(cp),2))]); TT=np.concatenate([TT,ct+nb])
+    CC=np.concatenate([np.zeros((nb,4)),np.concatenate([np.sqrt(cc[:,:3]),cc[:,3:]],1)])
+    mesh('car_'+m,dict(cab=(CC*255+.5,'u1',1),normal=(NN*32767,'i2',1),position=(np.concatenate([PP,np.ones((len(PP),1))*0],1)/3*32767,'i2',1),uv=(UU*65535,'u2',1)),TT)
+    J['mesh']['car_'+m]['g']=put(gt.reshape(-1),'u2')
+    for s in'cn':
+        o=f'assets/cars/{m}_{s}.webp'; i=f'build/cars/{m}_{s}.png'
+        if not os.path.exists(o) or os.path.getmtime(o)<os.path.getmtime(i): Image.open(i).save(f'assets/cars/{m}_{s}.webp',quality=86 if s=='c' else 88,alpha_quality=90,exact=True,method=5)
 def cars(f):
     from carsdf import Car
     n=f.shape[0]
-    for m in sorted({c['m'] for c in L.cars}):
-        D=np.load(f'build/cars/m_{m}.npz');V=D['V'];U=D['UV'];T=D['T'];l=L.CAR_L[m][0]; P=np.stack([V[:,1],V[:,2],l/2-V[:,0]],-1); Q=P*np.array([-1,1,1]); PP=np.concatenate([P,Q]); TT=np.concatenate([T[:,::-1],T+len(P)])
-        # make sure triangles face outwards
-        a=PP[TT];nn=np.cross(a[:,1]-a[:,0],a[:,2]-a[:,0]); c=a.mean(1)-np.array([0,.7,0]); 
-        if (nn*c).sum()<0: TT=TT[:,::-1]
-        car=Car(m,**SPECS[m]); nn=car.normal(V[:,0],V[:,1]+1e-4,V[:,2],.012); gm=np.asarray(Image.open(f'build/cars/{m}_n.png'))[...,3]; sz=gm.shape[0]; gv=gm[(U[:,1]*sz).astype(int).clip(0,sz-1),(U[:,0]*sz).astype(int).clip(0,sz-1)]<130; nn[gv]=car.normal(V[gv,0],V[gv,1]+1e-4,V[gv,2],.07); nn[V[:,1]<1e-3,1]=0
-        if 'rglass' in SPECS[m]:                     # near-flat tailgate glass: gentle analytic curvature instead of noisy normals
-            rg=gv&(V[:,0]>car.L*.8)&(nn[:,0]>.75); a=nn[rg].mean(0); nn[rg]=np.stack([np.full(rg.sum(),a[0]),.16*V[rg,1]/(car.W/2),np.full(rg.sum(),a[2])],-1)
-        nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9; nt=np.stack([nn[:,1],nn[:,2],-nn[:,0]],-1); NN=np.concatenate([nt,nt*np.array([-1,1,1])]); NN=np.concatenate([NN,np.zeros((len(NN),1))],1)
-        PP,NN,UU,TT=arches(car,l,PP,NN,np.concatenate([U,U]),TT)
-        cp,cn,cc,ct,CB[m]=cabin(car); gt=glass_tris(m,UU,TT); nb=len(PP); cv=lambda a:np.stack([a[:,1],a[:,2],-a[:,0]],-1)
-        PP=np.concatenate([PP,cv(cp)+np.array([0,0,l/2])]); NN=np.concatenate([NN,np.concatenate([cv(cn),np.zeros((len(cn),1))],1)]); UU=np.concatenate([UU,np.zeros((len(cp),2))]); TT=np.concatenate([TT,ct+nb])
-        CC=np.concatenate([np.zeros((nb,4)),np.concatenate([np.sqrt(cc[:,:3]),cc[:,3:]],1)])
-        mesh('car_'+m,dict(cab=(CC*255+.5,'u1',1),normal=(NN*32767,'i2',1),position=(np.concatenate([PP,np.ones((len(PP),1))*0],1)/3*32767,'i2',1),uv=(UU*65535,'u2',1)),TT)
-        J['mesh']['car_'+m]['g']=put(gt.reshape(-1),'u2')
-        for s in'cn':
-            o=f'assets/cars/{m}_{s}.webp'; i=f'build/cars/{m}_{s}.png'
-            if not os.path.exists(o) or os.path.getmtime(o)<os.path.getmtime(i): Image.open(i).save(f'assets/cars/{m}_{s}.webp',quality=86 if s=='c' else 88,alpha_quality=90,exact=True,method=5)
+    for m in sorted({c['m'] for c in L.cars}): car_mesh(m)
     PJ=json.load(open('build/plates.json')); A=[]
     zf={}
     for m in {c['m'] for c in L.cars}:

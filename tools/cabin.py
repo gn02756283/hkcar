@@ -32,7 +32,7 @@ def cabin(c):
         for h in heads:
             loft([(r(s)+.055,top-.185,.035,.085),(r(s)+.045,top-.14,.052,.128),(r(s)+.045,top-.04,.050,.122),(r(s)+.05,top,.028,.095)],cy+h,S,10)
         loft([(xs-.24,z0-.20,.29,w*.95),(xs-.24,z0-.06,.29,w),(xs-.25,z0-.02,.24,w*.85)],cy,S)
-    xs=B-.42; off=hw*.46
+    xs=B-(.13 if c.name=='fit' else .42); off=hw*.46
     for y in(-off,off): seat(xs,y,.245,(0,))
     R=ROWS.get(c.name,2); xr=xs
     for i in range(1,R):
@@ -46,6 +46,7 @@ def cabin(c):
     if c.name=='vito': quad((B+.10,-hw+.05,f),(B+.10,hw-.05,f),(B+.10,hw-.05,roof-.06),(B+.10,-hw+.05,roof-.06),(1,0,0),(.12,.12,.12),.35); quad((B+.09,-hw+.05,f),(B+.09,hw-.05,f),(B+.09,hw-.05,roof-.06),(B+.09,-hw+.05,roof-.06),(-1,0,0),(.10,.10,.10),.35)
     if R==2:
         xa=xr+.24*(top-.25-z0)+.07; zb=belt-.035; xe=max(xa+.05,min(c.gh[-1][0]-.06,c.L-.22)); quad((xa,-hw+.09,zb),(xe,-hw+.13,zb),(xe,hw-.13,zb),(xa,hw-.09,zb),(0,0,1),D,.55)
+    if c.name=='fit': return np.concatenate(P),np.concatenate(N),np.concatenate(C),np.concatenate(T),dict(b=round(belt,3),z=round(c.L/2-B,3))      # detailed cockpit is built in js/cockpit.js
     # dashboard: extruded profile, binnacle, screen, wheel
     zc=float(c.belt(np.array([xc]))[0]); xd=max(B-.98,xc+.30); w=hw-.06
     pr=[(c.gh[0][0]+.10,zc-.05),(xc+.10,zc-.005),(xd-.12,zc+.015),(xd-.03,zc-.02),(xd,zc-.10),(xd-.02,zc-.26),(xd-.16,zc-.46)]
