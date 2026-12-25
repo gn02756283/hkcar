@@ -1,0 +1,6 @@
+Ref/
+build/
+node_modules/
+__pycache__/
+.claude/
+js/_shot.js
