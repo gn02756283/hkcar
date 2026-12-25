@@ -11,7 +11,7 @@ const ease = (a, b, k) => a + (b - a) * k;
 export class Drive {
   constructor({ renderer, world, camera, store, sfx, toast }) {
     Object.assign(this, { renderer, world, scene: world.scene, cam: camera, store, sfx, toast }); this.cols = world.data.colliders; this.car = new Vehicle(this.cols); this.on = false; this.view = 'seat'; this.look = 'front';
-    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true);
+    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true); this.sSteer = store.get('sSteer', .5); this.brkT = -1e9;
     this.yaw = this.pit = 0; this.e = EYE.clone(); this.ey = 0; this.ep = -.09; this.fov = 60; this.leanK = 0; this.dragY = this.dragP = 0; this.tick = 0; this.stats = null; this.auto = false; this.keys = new Set(); this.steerT = null;
     this.build(); this.controls(); this.reset();
   }
@@ -59,10 +59,10 @@ export class Drive {
     const car = this.car, W = $('wheel'), rot = $('wheelR'); let id = null, la = 0;
     const ang = e => { const r = W.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
     W.addEventListener('pointerdown', e => { e.preventDefault(); this.takeOver(); id = e.pointerId; try { W.setPointerCapture(id); } catch { } la = ang(e); this.steerT = null; W.classList.add('on'); });
-    W.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const r = W.getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2), a = ang(e); let k = wrap(a - la); la = a; if (d < r.width * .10) return; car.steer = clamp(car.steer - k, -CAR.lock, CAR.lock); });
+    W.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const r = W.getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2), a = ang(e); let k = wrap(a - la); la = a; if (d < r.width * .10) return; car.steer = clamp(car.steer - k * this.sSteer * Math.min(1, d / (r.width * .36)), -CAR.lock, CAR.lock); });
     const up = e => { if (e.pointerId === id) { id = null; W.classList.remove('on'); } }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) W.addEventListener(t, up); this.holding = () => id !== null;
     this.ped = { brake: 0, gas: 0 };
-    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); let pid = null; const set = e => { const r = el.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height * 1.12, .06, 1); this.ped[k] = v; fill.style.height = v * 100 + '%'; };
+    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); let pid = null; const set = e => { const r = el.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height * 1.12, k === 'brake' ? .2 : .06, 1); this.ped[k] = v; fill.style.height = v * 100 + '%'; };
       el.addEventListener('pointerdown', e => { e.preventDefault(); this.takeOver(); pid = e.pointerId; try { el.setPointerCapture(pid); } catch { } el.classList.add('on'); set(e); }); el.addEventListener('pointermove', e => { if (e.pointerId === pid) set(e); });
       const off = e => { if (e.pointerId !== pid) return; pid = null; this.ped[k] = 0; fill.style.height = 0; el.classList.remove('on'); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, off); }
     document.querySelectorAll('#gears button').forEach(b => b.onclick = () => { this.takeOver(); this.shift(b.dataset.g); });
@@ -81,7 +81,7 @@ export class Drive {
   takeOver() { if (this.auto) { this.auto = false; this.car.brake = 0; this.toast('你已接手駕駛'); this.sync(); } }
   shift(g) {
     const c = this.car; if (g === c.gear) return; if (abs(c.v) > .35 && (g === 'P' || (g === 'R' && c.v > 0) || (g === 'D' && c.v < 0))) { this.toast('先踩煞車停定，再轉波'); return; }
-    if (c.gear === 'P' && this.brk() < .1 && !this.auto) { this.toast('踩住煞車才可以離開 P 波'); return; }
+    if (c.gear === 'P' && this.brk() < .1 && performance.now() - this.brkT > 1500 && !this.auto) { this.toast('踩住煞車才可以離開 P 波'); return; }
     c.gear = g; this.C.setGear(g); this.sfx.click(); if (g === 'P') this.judge(); this.sync();
   }
   brk() { return Math.max(this.ped.brake, this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.keys.has('Space') ? .55 : 0); }
@@ -89,7 +89,7 @@ export class Drive {
   setView(v) { this.view = v; this.dragY = this.dragP = 0; document.body.classList.toggle('top', v === 'top'); this.sync(); }
   sync() { document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.g === this.car.gear)); document.querySelectorAll('#glance button').forEach(b => b.classList.toggle('on', b.dataset.l === this.look)); $('hintB').classList.toggle('on', this.hint); $('demo').classList.toggle('on', this.auto); $('demo').textContent = this.auto ? '停止示範' : '自動示範'; $('viewB').textContent = this.view === 'top' ? '駕駛座' : '俯瞰'; document.body.classList.toggle('hint', this.hint); }
   demo() { if (this.auto) { this.takeOver(); return; } if (this.car.gear === 'P' && this.inBay().ok) this.reset(); this.hint = true; this.auto = true; this.replan(); this.sync(); this.toast('示範中：留意軚盤和路線。觸碰軚盤或踏板即可接手'); }
-  reset(s = START) { this.car.reset(...s); this.C.setGear('P'); this.auto = false; this.t0 = null; this.shifts = 0; this.lastG = 0; this.minGap = 9; this.look = 'front'; this.dragY = this.dragP = 0; this.guide = null; this.replan(); this.sync(); $('result').classList.remove('show'); }
+  reset(s = START) { this.car.reset(...s); this.C.setGear('P'); this.auto = false; this.brkT = -1e9; this.t0 = null; this.shifts = 0; this.lastG = 0; this.minGap = 9; this.look = 'front'; this.dragY = this.dragP = 0; this.guide = null; this.replan(); this.sync(); $('result').classList.remove('show'); }
   enter(on) { this.on = on; this.root.visible = true; document.body.classList.toggle('drive', on); if (on) this.sync(); this.cam.layers.set(0); this.cam.layers.enable(1); this.path.visible = this.track.m.visible = this.ghost.m.visible = this.bayL.m.visible = on; this.car.v = on ? this.car.v : 0; }
   /** obstacle for the pedestrian mode */
   get obb() { const [x, z] = this.car.centre; return { x, z, hx: CAR.W / 2, hz: CAR.L / 2, a: this.car.h, h: 1.5, kind: 'own' }; }
@@ -132,10 +132,10 @@ export class Drive {
   // ------------------------------------------------------------------ per frame
   update(dt) {
     const c = this.car, K = this.keys, has = (...a) => a.some(k => K.has(k)); this.time = (this.time || 0) + dt; this.think();
-    if (this.auto) { if (this.guide && !this.gen) { const o = autopilot(c, this.guide, dt); this.C.setGear(c.gear); if (o.finished && abs(c.v) < .01) { c.gear = 'P'; this.C.setGear('P'); this.auto = false; this.toast('示範完成。按「重來」自己試一次'); } this.sync(); } else c.brake = 1; }
+    if (this.auto) { if (this.guide && !this.gen) { const g0 = c.gear, o = autopilot(c, this.guide, dt); this.C.setGear(c.gear); if (o.finished && abs(c.v) < .01) { c.gear = 'P'; this.C.setGear('P'); this.auto = false; this.toast('示範完成。按「重來」自己試一次'); } if (c.gear !== g0 || !this.auto) this.sync(); } else c.brake = 1; }
     else {
-      c.brake = this.brk(); c.throttle = Math.max(this.ped.gas, has('KeyW', 'ArrowUp') ? .35 : 0); if (c.brake > .05) c.throttle = 0; const ks = (has('KeyA', 'ArrowLeft') ? 1 : 0) - (has('KeyD', 'ArrowRight') ? 1 : 0); if (ks) { c.steer = clamp(c.steer + ks * 5.5 * dt, -CAR.lock, CAR.lock); this.steerT = null; }
-      if (this.steerT !== null) { const e = this.steerT - c.steer; c.steer += clamp(e, -7 * dt, 7 * dt); if (abs(e) < .01) this.steerT = null; }
+      c.brake = this.brk(); if (c.brake > .1) this.brkT = performance.now(); c.throttle = Math.max(this.ped.gas, has('KeyW', 'ArrowUp') ? .35 : 0); if (c.brake > .05) c.throttle = 0; const ks = (has('KeyA', 'ArrowLeft') ? 1 : 0) - (has('KeyD', 'ArrowRight') ? 1 : 0); if (ks) { c.steer = clamp(c.steer + ks * 7 * this.sSteer * dt, -CAR.lock, CAR.lock); this.steerT = null; }
+      if (this.steerT !== null) { const e = this.steerT - c.steer; c.steer += clamp(e, -5 * dt, 5 * dt); if (abs(e) < .01) this.steerT = null; }
       else if (this.selfC && !ks && !this.holding() && abs(c.v) > .3) c.steer -= clamp(c.steer, -1, 1) * Math.min(4.5, abs(c.v) * 2.2) * dt;
     }
     if (this.t0 === null && abs(c.v) > .05) this.t0 = performance.now(); const sg = abs(c.v) > .06 ? Math.sign(c.v) : 0; if (sg && sg !== this.lastG) { if (this.lastG) this.shifts++; this.lastG = sg; }
@@ -160,7 +160,7 @@ export class Drive {
   }
   eyes(dt) {
     const c = this.car, k = 1 - Math.exp(-dt * 8), ml = this.mir, to = (m, f) => { const d = m.pos.clone().sub(EYE); return { p: EYE, y: Math.atan2(d.x, d.z), t: Math.asin(d.y / d.length()), f }; };
-    const L = { front: { p: EYE, y: 0, t: c.gear === 'R' && this.rcam ? -.26 : -.13, f: 62 }, L: to(ml[0], 34), R: to(ml[1], 40), C: to(ml[2], 34), back: { p: new THREE.Vector3(-.10, 1.235, .06), y: 2.93, t: -.10, f: 62 }, lean: { p: new THREE.Vector3(-1.03, 1.19, .05), y: -2.86, t: -.30, f: 64 } }[this.look];
+    const L = { front: { p: EYE, y: c.gear === 'R' && this.rcam ? (innerWidth < innerHeight * 2 ? .42 : .22) : 0, t: c.gear === 'R' && this.rcam ? -.26 : -.13, f: 62 }, L: to(ml[0], 34), R: to(ml[1], 40), C: to(ml[2], 34), back: { p: new THREE.Vector3(-.10, 1.235, .06), y: 2.93, t: -.10, f: 62 }, lean: { p: new THREE.Vector3(-1.03, 1.19, .05), y: -2.86, t: -.30, f: 64 } }[this.look];
     // moving the head out: only as far as there is room
     let p = L.p; if (this.look === 'lean') { const s = sin(c.h), q = cos(c.h), [mx, mz] = c.centre; let r = 1; for (let i = 0; i <= 10; i++) { const x = -.62 - .41 * i / 10, w = [mx + x * q + p.z * s, mz - x * s + p.z * q]; if (near(this.cols, w[0], w[1], .14).length) { r = Math.max(0, (i - 1) / 10); break; } } if (r < 1) p = new THREE.Vector3(-.62 - .41 * r, p.y, p.z); }
     this.leanK = ease(this.leanK, this.look === 'lean' ? 1 : 0, k); this.P.glass.material.userData.u && (this.P.glass.material.userData.u.win.value = this.leanK > .02 ? 1 : 0);

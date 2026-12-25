@@ -3,11 +3,13 @@ import { loadWorld } from './world.js';
 import { Walker } from './controls.js';
 import { Drive } from './drive.js';
 import { Sfx } from './sfx.js';
+import { multiTap } from './tap.js';
 
 const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search);
 const touch = matchMedia('(pointer:coarse)').matches, standalone = matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || navigator.standalone;
 document.body.classList.toggle('touch', touch);
 
+multiTap();
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -56,6 +58,7 @@ function ui() {
   const ex = $('exp'); ex.value = store.get('exp', 1); const setE = () => renderer.toneMappingExposure = BASE_EXP * +ex.value; ex.oninput = () => { setE(); store.set('exp', +ex.value); }; setE();
   const sd = $('snd'); sd.checked = store.get('snd', true); sd.onchange = () => { store.set('snd', sd.checked); if (sd.checked) sfx.start(); sfx.mute(!sd.checked); };
   for (const [id, k] of [['oPip', 'pip'], ['oSelf', 'selfC'], ['oCam', 'rcam'], ['oPdc', 'pdc'], ['oLight', 'lights']]) { const e = $(id); e.checked = drive[k]; e.onchange = () => { drive[k] = e.checked; store.set(k, e.checked); }; }
+  const so = $('oSteer'), sv = () => { $('oSteerV').textContent = Math.round(drive.sSteer * 100) + '%'; }; so.value = drive.sSteer; sv(); so.oninput = () => { drive.sSteer = +so.value; store.set('sSteer', drive.sSteer); sv(); };
   const hs = $('oSeat'); hs.checked = store.get('hintSeat', false); hs.onchange = () => store.set('hintSeat', hs.checked);
   $('walkB').onclick = $('driveB').onclick = () => mode(!drive.on); $('mAgain').onclick = () => { closeMenu(); drive.reset(); }; $('mDemo').onclick = () => { closeMenu(); drive.demo(); };
   addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('.panel')) e.preventDefault(); }, { passive: false });
