@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import { CAR, Vehicle, clamp, near, clearance, closest, footprint, curvature, BODY } from './vehicle.js';
 import { search, Guide, autopilot, wrap, move } from './planner.js';
 import { W as BW, D as BD, MODULE, AISLE } from './park.js';
-import { SteerButtons } from './steer.js';
+import { Slide, SteerSlides } from './steer.js';
 import { buildCockpit, EYE, roundRect } from './cockpit.js';
 const $ = id => document.getElementById(id), TAU = Math.PI * 2, { sin, cos, abs, PI } = Math;
 // target: rear axle position that centres the car in the bay
@@ -14,7 +14,7 @@ const ease = (a, b, k) => a + (b - a) * k;
 export class Drive {
   constructor({ renderer, world, camera, store, sfx, toast }) {
     Object.assign(this, { renderer, world, scene: world.scene, cam: camera, store, sfx, toast }); this.cols = world.data.colliders; this.car = new Vehicle(this.cols); this.on = false; this.view = 'seat'; this.look = 'front';
-    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true); this.sSteer = store.get('sBtn', 1); this.press = store.get('press', true); this.brkT = -1e9;
+    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true); this.sSteer = store.get('sBtn', 1); this.brkT = -1e9;
     this.yaw = this.pit = 0; this.e = EYE.clone(); this.ey = 0; this.ep = -.09; this.fov = 60; this.leanK = 0; this.dragY = this.dragP = 0; this.tick = 0; this.stats = null; this.auto = false; this.keys = new Set(); this.steerT = null;
     this.build(); this.controls(); this.reset();
   }
@@ -57,8 +57,6 @@ export class Drive {
     const G = new THREE.Group(), D = P.decals, V = a => new THREE.Vector3(...a), sit = (o, d, up = .002) => { const n = V(d.slice(3)); o.position.copy(V(d)).addScaledVector(n, up); const u = new THREE.Vector3(0, 1, 0).cross(n).normalize(); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, n.clone().cross(u), n)); G.add(o); return o; };
     const std = o => new THREE.MeshStandardMaterial({ envMap: P.env, roughness: .5, envMapIntensity: .7, ...o }), box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m), black = std({ color: 0x0b0b0c, roughness: .4 });
     const plate = (d, c) => { const o = sit(box(.54, .125, .012, black), d, .010); const f = new THREE.Mesh(new THREE.PlaneGeometry(.515, .108), std({ color: c })); f.position.z = .0065; o.add(f); }; plate(D.plateF, 0xe8e8e2); plate(D.plateR, 0xe0a818);
-    const badge = (d, t, w, h, fill, edge) => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.font = 'italic 900 58px "Arial Black",Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.setTransform(236 / Math.max(1, x.measureText(t).width), 0, 0, 1, 128, 34); x.lineWidth = 9; x.strokeStyle = edge; x.strokeText(t, 0, 0); x.fillStyle = fill; x.fillText(t, 0, 0); const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; sit(new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: T, transparent: true, alphaTest: .35, roughness: .22, metalness: .5, polygonOffset: true, polygonOffsetFactor: -2 })), d); };
-    badge(D.rsF, 'RS', .098, .030, '#b9babd', '#8e1420'); badge(D.rsR, 'RS', .098, .030, '#26262a', '#a3182a'); badge(D.jazz, 'JAZZ', .135, .032, '#c9cacc', '#77787b');
     const a = V(D.wiper), b = V(D.wiperE), arm = box(a.distanceTo(b) + .03, .016, .012, black), n = V(D.wiper.slice(3)); arm.position.copy(a).add(b).multiplyScalar(.5).addScaledVector(n, .022); const u = b.clone().sub(a).normalize(), w = n.clone().cross(u).normalize(); arm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, w, u.clone().cross(w))); G.add(arm); sit(box(.075, .045, .03, black), D.wiper, .014);
     const aerial = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .006, .20, 6), black); aerial.position.set(0, 1.575, -1.20); aerial.rotation.x = -.85; const foot = new THREE.Mesh(new THREE.SphereGeometry(.034, 10, 6), black); foot.scale.set(.7, .55, 1.2); foot.position.set(0, 1.500, -1.12); G.add(aerial, foot); return G;
   }
@@ -68,11 +66,9 @@ export class Drive {
 
   // ------------------------------------------------------------------ input
   controls() {
-    this.sb = new SteerButtons($('sL'), $('sR'), () => { this.takeOver(); this.steerT = null; }); this.sb.sens = this.sSteer; this.sb.press = this.press;
-    this.ped = { brake: 0, gas: 0 };
-    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); let pid = null; const set = e => { const r = el.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height * 1.12, k === 'brake' ? .2 : .06, 1); this.ped[k] = v; fill.style.height = v * 100 + '%'; };
-      el.addEventListener('pointerdown', e => { e.preventDefault(); this.takeOver(); pid = e.pointerId; try { el.setPointerCapture(pid); } catch { } el.classList.add('on'); set(e); }); el.addEventListener('pointermove', e => { if (e.pointerId === pid) set(e); });
-      const off = e => { if (e.pointerId !== pid) return; pid = null; this.ped[k] = 0; fill.style.height = 0; el.classList.remove('on'); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, off); }
+    this.sb = new SteerSlides($('sL'), $('sR'), () => { this.takeOver(); this.steerT = null; }); this.sb.sens = this.sSteer;
+    this.ped = { brake: 0, gas: 0 }; this.slides = [];
+    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); this.slides.push(new Slide(el, (e, r) => clamp((r.bottom - e.clientY) / r.height * 1.12, k === 'brake' ? .2 : .06, 1), v => { this.ped[k] = v; fill.style.height = v * 100 + '%'; }, () => this.takeOver())); }
     document.querySelectorAll('#gears button').forEach(b => b.onclick = () => { this.takeOver(); this.shift(b.dataset.g); });
     document.querySelectorAll('#glance button').forEach(b => b.onclick = () => this.setLook(this.look === b.dataset.l ? 'front' : b.dataset.l));
     $('centre').onclick = () => { this.takeOver(); this.steerT = 0; }; $('hintB').onclick = () => { this.hint = !this.hint; this.store.set('hint', this.hint); this.replan(); this.sync(); }; $('demo').onclick = () => this.demo(); $('replan').onclick = () => { this.replan(); this.toast('已由目前位置重新計算路線'); };
@@ -86,6 +82,8 @@ export class Drive {
       const s = .0048 * (this.fov / 60); this.dragY = clamp(this.dragY + dx * s, -3, 3); this.dragP = clamp(this.dragP + dy * s * .8, -.9, .9); });
     for (const t of ['pointerup', 'pointercancel']) d.addEventListener(t, e => { T.delete(e.pointerId); pinch = 0; }); d.addEventListener('wheel', e => { if (this.on && this.view === 'top') this.zoom = clamp(this.zoom * (1 + e.deltaY * .001), .45, 1.6); }, { passive: true });
   }
+  /** let go of every bar and pedal */
+  letGo() { this.sb.release(); this.slides.forEach(p => p.release()); this.keys.clear(); }
   takeOver() { if (this.auto) { this.auto = false; this.car.brake = 0; this.toast('你已接手駕駛'); this.sync(); } }
   shift(g) {
     const c = this.car; if (g === c.gear) return; if (abs(c.v) > .35 && (g === 'P' || (g === 'R' && c.v > 0) || (g === 'D' && c.v < 0))) { this.toast('先踩煞車停定，再轉波'); return; }
@@ -96,8 +94,8 @@ export class Drive {
   setLook(l) { this.look = l; this.dragY = this.dragP = 0; if (this.view === 'top') this.setView('seat'); this.sync(); }
   setView(v) { this.view = v; this.dragY = this.dragP = 0; document.body.classList.toggle('top', v === 'top'); this.sync(); }
   sync() { document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.g === this.car.gear)); document.querySelectorAll('#glance button').forEach(b => b.classList.toggle('on', b.dataset.l === this.look)); $('hintB').classList.toggle('on', this.hint); $('demo').classList.toggle('on', this.auto); $('demo').textContent = this.auto ? '停止示範' : '自動示範'; $('viewB').textContent = this.view === 'top' ? '駕駛座' : '俯瞰'; document.body.classList.toggle('hint', this.hint); }
-  demo() { if (this.auto) { this.takeOver(); return; } if (this.car.gear === 'P' && this.inBay().ok) this.reset(); this.hint = true; this.auto = true; this.replan(); this.sync(); this.toast('示範中：留意軚盤和路線。觸碰扭軚按鈕或踏板即可接手'); }
-  reset(s = START) { this.car.reset(...s); this.C.setGear('P'); this.auto = false; this.brkT = -1e9; this.t0 = null; this.shifts = 0; this.lastG = 0; this.minGap = 9; this.look = 'front'; this.dragY = this.dragP = 0; this.guide = null; this.replan(); this.sync(); $('result').classList.remove('show'); }
+  demo() { if (this.auto) { this.takeOver(); return; } if (this.car.gear === 'P' && this.inBay().ok) this.reset(); this.hint = true; this.auto = true; this.replan(); this.sync(); this.toast('示範中：留意軚盤和路線。觸碰扭軚滑桿或踏板即可接手'); }
+  reset(s = START) { this.letGo(); this.car.reset(...s); this.C.setGear('P'); this.auto = false; this.brkT = -1e9; this.t0 = null; this.shifts = 0; this.lastG = 0; this.minGap = 9; this.look = 'front'; this.dragY = this.dragP = 0; this.guide = null; this.replan(); this.sync(); $('result').classList.remove('show'); }
   enter(on) { this.on = on; this.root.visible = true; document.body.classList.toggle('drive', on); if (on) this.sync(); this.cam.layers.set(0); this.cam.layers.enable(1); this.path.visible = this.track.m.visible = this.ghost.m.visible = this.bayL.m.visible = on; this.car.v = on ? this.car.v : 0; }
   /** obstacle for the pedestrian mode */
   get obb() { const [x, z] = this.car.centre; return { x, z, hx: CAR.W / 2, hz: CAR.L / 2, a: this.car.h, h: 1.5, kind: 'own' }; }

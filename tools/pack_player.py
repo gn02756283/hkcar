@@ -41,14 +41,26 @@ def rs_wheel():
     for i in range(4):
         a=math.pi/4+math.pi/2*i; o=np.array([math.cos(a)*.165,0,math.sin(a)*.165]); T=G.Soup(); G.lathe(T,[(0,w*.60),(.020,w*.59),(.027,w*.52),(.027,w*.3)],(1,1,1),'plain',8); P,N,U,C,I=T.out(); N=np.where((N*outer(P)).sum(1,keepdims=True)<0,-N,N); add(lambda:S.add(P+o,N,U,C,I),1)
     P,N,U,C,T=S.out(); g=np.cross(P[T[:,1]]-P[T[:,0]],P[T[:,2]]-P[T[:,0]]); f=(g*N[T].sum(1)).sum(1)<0; T[f]=T[f][:,::-1]; return (P,N,U,C,T),np.array(K,float)
-def spot(c,end,y,z):
-    """point and normal on the nose / tail, in the game's car axes"""
-    x=np.linspace(0,.9,3600) if end=='f' else np.linspace(c.L,c.L-.9,3600); v=c.f(x,np.full_like(x,abs(y)),np.full_like(x,z)); X=x[np.argmax(v<.0005)]
-    n=c.normal(np.array([X]),np.array([abs(y)]),np.array([z]),.02)[0]; n=np.array([n[1]*np.sign(y),n[2],-n[0]]); p=np.array([y,z,c.L/2-X])+n*.004; return [round(float(q),4) for q in(*p,*n)]
+def spot(B,end,y,z):
+    """point and normal on the finished nose / tail, in the game's car axes"""
+    from fitparts import on_end
+    X=float(on_end(B,abs(y),z,end=='r')); q=np.array([[X,abs(y),z]]); n=B.normal(*q.T,.02)[0]; h=float(B.relief(*q.T)[0]); n=np.array([n[1]*np.sign(y),n[2],-n[0]]); p=np.array([y,z,B.L/2-X])+n*h; return [round(float(q),4) for q in(*p,*n)]
+def body_mesh(l):
+    """corner lists -> shared vertices, plus the cabin; colours are stored as square roots"""
+    import fitparts as FP; from cabin import cabin
+    P,N,Q,U=FP.make_all(); cv=lambda a:np.stack([a[...,1],a[...,2],-a[...,0]],-1); P=cv(P)+[0,0,l/2]; N=cv(N); gl=Q==FP.MN.index('glass')
+    n=len(P); q=np.repeat(Q,3)
+    V=np.concatenate([np.round(P.reshape(-1,3)/3*32767),np.round(N.reshape(-1,3)*2000),q[:,None],np.round(U.reshape(-1,2)*65535)*np.isin(q,[FP.MN.index(m) for m in('lamp','grille','text')])[:,None]],1).astype(np.int32)
+    v,ix=np.unique(V,axis=0,return_inverse=True); T=ix.reshape(-1,3)[:,::-1]; T,g=T[~gl],T[gl]; T=T[(T[:,0]!=T[:,1])&(T[:,1]!=T[:,2])&(T[:,0]!=T[:,2])]; q=v[:,6]; nb=len(v)
+    c=make('fit',SPECS['fit']); cp,cn,cc,ct,cb=cabin(c); w=len(cp); z=lambda a,b:np.concatenate([a,b])
+    pos=z(v[:,:3],(cv(cp)+[0,0,l/2])/3*32767); nrm=z(v[:,3:6]/2000,cv(cn)); nrm=nrm/np.maximum(np.linalg.norm(nrm,axis=1,keepdims=True),1e-9); f0=lambda a,w=0:np.concatenate([a,np.zeros((len(a),1))+w],1); ids=np.concatenate([q+1,np.zeros(w)])[:,None]
+    # vertex order that suits the graphics chip: by position along the car, in small blocks
+    pack.mesh('car_fit',dict(cab=(z(np.zeros((nb,4)),np.concatenate([np.sqrt(cc[:,:3]),cc[:,3:]],1))*255+.5,'u1',1),normal=(f0(nrm)*32767,'i2',1),position=(f0(pos,ids),'i2',1),uv=(z(v[:,7:9],np.zeros((w,2))),'u2',1)),z(T,ct+nb))
+    pack.J['mesh']['car_fit']['g']=pack.put(g.reshape(-1),'u2' if nb+w<65536 else 'u4'); return cb,len(T)+len(g),nb,[[round(float(a),4) for a in(*c,r,m,k)] for n_,(c,r,m,k) in FP.MATS.items() for k in[1.3 if n_ in('visor','rubber') else k]]
 if __name__=='__main__':
-    pack.car_mesh('fit'); s=SPECS['fit']; c=make('fit',s); (P,N,U,C,T),K=rs_wheel()
+    from fitbody import body
+    s=SPECS['fit']; cb,nt,nv,mats=body_mesh(s['L']); c=body(); (P,N,U,C,T),K=rs_wheel()
     pack.mesh('wheel_rs',dict(position=(P,'f4',0),normal=(N,'f4',0),k=(K[:,None],'f4',0)),T)
-    o='assets/cars/fit_o.webp'; Image.open('build/cars/fit_o.png').save(o,quality=90,method=5,use_sharp_yuv=True)
-    decals=dict(rsF=spot(c,'f',.235,.672),jazz=spot(c,'r',.435,.925),rsR=spot(c,'r',-.455,.925),plateF=spot(c,'f',.001,.41),plateR=spot(c,'r',.001,.835),wiper=spot(c,'r',.02,1.075),wiperE=spot(c,'r',.40,1.105))
-    open('assets/fit.bin','wb').write(pack.blob); json.dump(dict(mesh=pack.J['mesh'],cb=pack.CB['fit'],decals=decals,w=[s['rw'],s['L']/2-s['fo'],s['L']/2-s['fo']-s['wb'],s['W']/2-.16,c.rw+c.arch]),open('assets/fit.json','w'),separators=(',',':'))
-    print('fit.bin',len(pack.blob)//1024,'KB','textures',[os.path.getsize(f'assets/cars/fit_{q}.webp')//1024 for q in 'cno'],'KB','wheel',len(T),decals)
+    decals=dict(plateF=spot(c,'f',.001,.41),plateR=spot(c,'r',.001,.835),wiper=spot(c,'r',.02,1.075),wiperE=spot(c,'r',.40,1.105))
+    open('assets/fit.bin','wb').write(pack.blob); json.dump(dict(mesh=pack.J['mesh'],mats=mats,cb=cb,decals=decals,w=[s['rw'],s['L']/2-s['fo'],s['L']/2-s['fo']-s['wb'],s['W']/2-.16]),open('assets/fit.json','w'),separators=(',',':'))
+    print('fit.bin',len(pack.blob)//1024,'KB','textures',[os.path.getsize(f'assets/cars/fit_{q}.webp')//1024 for q in 'cn'],'KB','body triangles',nt,'vertices',nv,'wheel',len(T))

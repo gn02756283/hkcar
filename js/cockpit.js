@@ -22,6 +22,16 @@ function rbox(w, h, d, r = .01) {
   }
   return g;
 }
+/** door-mirror shell: rounded frame, then a smooth dome behind it; strip = the amber turn lamp let into the dome */
+function housing(w, h, d, strip = 0) {
+  const g = new THREE.BufferGeometry(), P = [], I = [], M = 48, pw = (c, e) => Math.sign(c) * Math.abs(c) ** e, R = [], at = (k, z, i, e = .62, o = 0) => { const a = i / M * TAU; return [pw(Math.cos(a), e) * (w / 2 * k + o), pw(Math.sin(a), e) * (h / 2 * k + o), z]; };
+  if (strip) { for (let j = 0; j < 3; j++) for (let i = 0; i <= 14; i++) { const u = (i / 14 - .5) * 1.7, v = .10 + (j - 1) * .035, t = Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 2.6 - Math.abs(v) ** 2.6)); P.push(u * w / 2, v * h / 2, -.012 - d * t ** .9 - .0015); } for (let j = 0; j < 2; j++) for (let i = 0; i < 14; i++) { const a = j * 15 + i; I.push(a, a + 15, a + 1, a + 1, a + 15, a + 16); } }
+  else {
+    R.push([.86, .004], [.90, .010], [.965, .010], [1, .002], [1, -.012]); for (let j = 1; j <= 12; j++) { const t = j / 12 * Math.PI / 2; R.push([Math.max(.001, Math.cos(t)) ** .77, -.012 - d * Math.sin(t)]); }
+    R.forEach(([k, z], q) => { for (let i = 0; i < M; i++) P.push(...at(k, z, i, q < 5 ? .62 : .62 + (q - 4) * .03)); }); for (let q = 0; q < R.length - 1; q++) for (let i = 0; i < M; i++) { const a = q * M + i, b = q * M + (i + 1) % M; I.push(a, a + M, b, b, a + M, b + M); }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
 /** profile [(z,y)...] swept along X, smooth */
 function sweepX(pr, x0, x1, bow = 0, nx = 10) {
   const g = new THREE.BufferGeometry(), P = [], N = [], I = [], m = pr.length;
@@ -80,8 +90,9 @@ export function buildCockpit(env) {
   S.add(rbox(.12, .075, .16, .03), BLK, .7, 0, at(-.36, .806, .63, -.42)); S.add(new THREE.CylinderGeometry(.009, .011, .15, 10), BLK, .5, 0, at(-.475, .885, .60, 0, 0, Math.PI / 2 - .12)); S.add(new THREE.CylinderGeometry(.009, .011, .15, 10), BLK, .5, 0, at(-.245, .885, .60, 0, 0, Math.PI / 2 + .12));
   // rear-view mirror housing + dash camera below it (as in the photo)
   const MC = V(0, 1.318, .43);
-  S.add(new THREE.CylinderGeometry(.007, .007, .09, 8), BLK, .6, 0, at(0, 1.362, .455, .5));
-  S.add(rbox(.072, .056, .030, .008), GLOSS, .3, 0, at(-.055, 1.262, .52)); S.add(new THREE.CylinderGeometry(.004, .004, .10, 6), BLK, .6, 0, at(-.055, 1.32, .54, .3));
+  S.add(new THREE.CylinderGeometry(.007, .007, .034, 8), BLK, .6, 0, at(0, 1.350, .438, .5));
+  S.add(rbox(.072, .056, .030, .008), GLOSS, .3, 0, at(-.055, 1.262, .52)); S.add(new THREE.CylinderGeometry(.004, .004, .02, 6), BLK, .6, 0, at(-.055, 1.288, .522, .3));
+  for (let i = 0; i < S.p.length; i += 3) if (S.p[i + 2] > .95 && Math.abs(S.p[i]) > .70) { S.p[i] = Math.sign(S.p[i]) * (.70 + (Math.abs(S.p[i]) - .70) * .4); S.p[i + 1] -= .012; }      // front corners of the dash stay under the body
   const cockpit = S.mesh(mat); inn.add(cockpit);
 
   // --- instruments
@@ -129,7 +140,7 @@ export function buildCockpit(env) {
   const E = new Soup(); const DM = [V(.872, 1.045, .60), V(-.872, 1.045, .60)];
   const AIM = [V(.200, -.115, -1), V(-.200, -.115, -1)], MN = DM.map((p, i) => EYE.clone().sub(p).normalize().add(AIM[i].clone().normalize()).normalize());
   DM.forEach((p, i) => { const s = i ? -1 : 1, n = MN[i], q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, V(0, 0, 0), V(0, 1, 0))), put = (d, dx = 0, dy = 0) => new THREE.Matrix4().compose(p.clone().addScaledVector(n, -d).add(V(dx, dy, 0).applyQuaternion(q)), q, V(1, 1, 1));
-    E.add(rbox(.232, .156, .060, .026), [.007, .007, .008], .08, 0, put(.0295)); E.add(rbox(.214, .140, .100, .048), [.007, .007, .008], .08, 0, put(.066)); E.add(rbox(.11, .010, .008, .003), [.55, .30, .05], .15, 0, put(.115, -s * .03, .01));
+    E.add(housing(.236, .162, .118), [.007, .007, .008], .07, 0, put(.012)); E.add(housing(.236, .162, .118, 1), [.55, .26, .03], .12, 0, put(.012));
     E.add(rbox(.14, .032, .07, .014), [.007, .007, .008], .1, 0, at(s * .800, .985, .665, 0, 0, s * .22)); });
   const extMat = new THREE.MeshStandardMaterial({ vertexColors: true, envMap: env, roughness: 1, metalness: 1 }); extMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 rm; varying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm=rm;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRm.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRm.y;'); }; extMat.customProgramCacheKey = () => 'mirrorhousing';
   ext.add(E.mesh(extMat));

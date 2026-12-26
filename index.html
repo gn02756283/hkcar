@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="modulepreload" href="js/vendor/three.core.js">
 <style>
-:root{--w:clamp(168px,48vh,230px);--h:clamp(96px,30vh,132px);--d:clamp(72px,21vh,112px);--y:#ecb012;--ink:#f4f1ea;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+:root{--w:clamp(196px,31vw,300px);--h:clamp(78px,24vh,104px);--d:clamp(72px,21vh,112px);--y:#ecb012;--ink:#f4f1ea;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;background:#0b0d10;color:var(--ink);touch-action:none;font:15px/1.5 "PingFang HK","Noto Sans HK","Microsoft JhengHei",system-ui,sans-serif}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -67,9 +67,11 @@ input[type=range]{flex:1;max-width:170px;accent-color:var(--y);height:30px}input
 .hud .txt{width:auto;padding:0 13px;font-size:14px;font-weight:600}
 #wheel{position:absolute;left:calc(10px + var(--sl) + (var(--w) - var(--d))/2);bottom:calc(13px + var(--sb) + var(--h));width:var(--d);aspect-ratio:1;pointer-events:none}
 .steer{position:absolute;bottom:calc(8px + var(--sb));width:calc((var(--w) - 8px)/2);height:var(--h);border-radius:16px;background:rgba(12,14,17,.50);border:1.5px solid rgba(255,255,255,.34);overflow:hidden;touch-action:none;place-items:center;display:none}
-.play.drive .steer{display:grid}#sL{left:calc(10px + var(--sl))}#sR{left:calc(14px + var(--sl) + var(--w)/2)}
-.steer i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,rgba(236,176,18,.62),rgba(236,120,18,.86))}.steer svg{position:relative;width:46px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #000)}
-.steer b,.steer u{position:absolute;left:0;right:0;text-align:center;font-size:11px;font-weight:600;text-decoration:none;color:#e6e2d8;text-shadow:0 1px 2px #000}.steer b{top:5px}.steer u{bottom:5px}
+.play.drive .steer{display:grid}#sL{left:calc(10px + var(--sl));border-radius:16px 7px 7px 16px}#sR{left:calc(14px + var(--sl) + var(--w)/2);border-radius:7px 16px 16px 7px}
+.steer::before{content:"";position:absolute;inset:0;background:rgba(255,255,255,.13)}#sL::before{clip-path:polygon(0 0,100% 44%,100% 56%,0 100%)}#sR::before{clip-path:polygon(0 44%,100% 0,100% 100%,0 56%)}
+.steer i{position:absolute;top:0;bottom:0;width:0}#sL i{right:0;background:linear-gradient(270deg,rgba(236,176,18,.50),rgba(236,120,18,.88));border-left:3px solid #fff}#sR i{left:0;background:linear-gradient(90deg,rgba(236,176,18,.50),rgba(236,120,18,.88));border-right:3px solid #fff}.steer:not(.on) i{display:none}
+.steer svg{position:relative;width:40px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #000)}
+.steer b,.steer u{position:absolute;bottom:5px;font-size:11px;font-weight:600;text-decoration:none;color:#e6e2d8;text-shadow:0 1px 2px #000}#sL b,#sR u{left:9px}#sL u,#sR b{right:9px}
 .steer.on{border-color:#fff}.steer.ask{border-color:var(--y);box-shadow:0 0 0 2px var(--y)}#wheel.ok .edge{stroke:#4be07a;stroke-width:4}
 #wheel svg{width:100%;height:100%;overflow:visible}
 #wheel .rim{fill:none;stroke:rgba(14,15,17,.80);stroke-width:21}#wheel .edge{fill:none;stroke:rgba(255,255,255,.40);stroke-width:1.5}
@@ -113,7 +115,7 @@ button.down{filter:brightness(1.6)}#gears button.on.down,.btns button.on.down,.h
 <svg id="anno" class="drv" aria-hidden="true"></svg><i id="safe"></i>
 <div id="tip" role="status"><span id="tipI"></span><span><span id="tipA"></span><span id="tipB"></span></span></div>
 <div id="wheel" class="drv" role="img" aria-label="軚盤位置"><svg viewBox="-100 -100 200 200"><g id="wheelR"><circle class="rim" r="77"/><path class="spk" d="M-68 -9H68V10H30L13 68H-13L-30 10H-68z"/><circle class="edge" r="88"/><circle class="edge" r="66"/><path class="mark" d="M0 -85V-69"/></g><path id="wheelT"/><g id="wheelD"><circle r="8"/></g></svg><div id="read"><span id="kmh">0.0</span><small>km/h</small><span id="steerT">正</span></div></div>
-<div id="sL" class="steer" role="button" aria-label="向左扭軚，手指越高或越大力，扭得越快"><i></i><b>快</b><svg viewBox="0 0 48 48"><path d="M42 36C40 20 28 13 10 15M19 5L9 15l11 9"/></svg><u>慢</u></div><div id="sR" class="steer" role="button" aria-label="向右扭軚，手指越高或越大力，扭得越快"><i></i><b>快</b><svg viewBox="0 0 48 48"><path d="M6 36C8 20 20 13 38 15M29 5l10 10-11 9"/></svg><u>慢</u></div>
+<div id="sL" class="steer" role="button" aria-label="向左扭軚滑桿，由右滑向左，越左扭得越快"><i></i><b>快</b><svg viewBox="0 0 48 48"><path d="M42 36C40 20 28 13 10 15M19 5L9 15l11 9"/></svg><u>慢</u></div><div id="sR" class="steer" role="button" aria-label="向右扭軚滑桿，由左滑向右，越右扭得越快"><i></i><b>快</b><svg viewBox="0 0 48 48"><path d="M6 36C8 20 20 13 38 15M29 5l10 10-11 9"/></svg><u>慢</u></div>
 <button id="centre" class="drv">回正</button>
 <div id="glance" class="btns drv"><button data-l="L">左鏡</button><button data-l="C">中鏡</button><button data-l="R">右鏡</button><button data-l="back">望後</button><button data-l="lean">探頭</button></div>
 <div id="plan" class="btns drv"><button id="replan">重新計算</button><button id="demo">自動示範</button><button id="again">重來</button></div>
@@ -132,7 +134,7 @@ button.down{filter:brightness(1.6)}#gears button.on.down,.btns button.on.down,.h
 <aside id="menu" class="panel">
   <header><h2>選單</h2><button id="menuX" class="x">關閉</button></header>
   <div class="drvonly"><div class="two"><button id="mAgain">重新開始</button><button id="mDemo">自動示範</button><button id="walkB">落車行走</button></div><h3>駕駛</h3>
-  <label>扭軚速度<input id="oSteer" type="range" min=".4" max="1.8" step=".1"><b id="oSteerV"></b></label><label>大力按會扭快些<input id="oPress" type="checkbox"></label>
+  <label>扭軚速度<input id="oSteer" type="range" min=".4" max="1.8" step=".1"><b id="oSteerV"></b></label>
   <label>顯示兩側倒後鏡小窗<input id="oPip" type="checkbox"></label><label>主駕駛視角也顯示路線<input id="oSeat" type="checkbox"></label><label>倒車鏡頭<input id="oCam" type="checkbox"></label><label>泊車雷達聲<input id="oPdc" type="checkbox"></label><label>行車時軚盤自動回正<input id="oSelf" type="checkbox"></label><label>車頭燈<input id="oLight" type="checkbox"></label></div>
   <div class="walk"><h3>對照實地相片</h3><p>跳到你拍照時的位置和角度，方便逐張比較。</p><div id="views"></div></div>
   <h3>設定</h3>
