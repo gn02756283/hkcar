@@ -3,7 +3,7 @@ const EYE = 1.62, RADIUS = .27;
 export class Walker {
   constructor(camera, dom, colliders, bounds) {
     this.cam = camera; this.dom = dom; this.col = colliders; this.b = bounds;
-    this.x = -9.5; this.z = 3.1; this.yaw = -Math.PI / 2; this.pitch = -.06; this.eye = EYE; this.eyeT = EYE; this.vx = this.vz = 0; this.bob = 0; this.roll = 0;
+    this.x = -8.95; this.z = 2.9; this.yaw = -Math.PI / 2; this.pitch = -.06; this.eye = EYE; this.eyeT = EYE; this.vx = this.vz = 0; this.bob = 0; this.roll = 0;
     this.keys = new Set(); this.move = null; this.look = null; this.jx = this.jy = 0; this.lvx = this.lvy = 0; this.sens = 1; this.enabled = true; this.onStep = null;
     camera.rotation.order = 'YXZ'; this.bind();
   }

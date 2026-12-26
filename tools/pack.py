@@ -24,13 +24,13 @@ def lightmaps():
     m=lambda s,k:np.asarray(Image.fromarray(noise(512,s).astype(np.float32)).resize((n,n),Image.BICUBIC))*k
     d=np.ones((n,n),np.float32); N1=m(16,1);N2=m(5,1);N3=m(2,1); st=np.zeros((n,n),np.float32)
     for b in L.bay:
-        cx=(b['x0']+b['x1'])/2; t=(Z-b['f'])*b['d']; e=np.clip(1-np.abs(X-cx)/1.45,0,1)**.35*np.clip(t/.5+.3,0,1)*np.clip((5.6-t)/.8,0,1); st=np.maximum(st,e)
+        cx=(b['x0']+b['x1'])/2; t=(Z-b['f'])*b['d']; e=np.clip(1-np.abs(X-cx)/1.36,0,1)**.35*np.clip(t/.5+.3,0,1)*np.clip((5.6*L.K-t)/.8,0,1); st=np.maximum(st,e)
         oil=.55+.45*rng.random() if b['n']!=68 else 1.0
-        d*=1-oil*np.clip(np.clip(1.15-np.abs(X-cx)/1.05,0,1)*np.clip(t/.5,0,1)*np.clip((4.9-t)/.9,0,1)*(.34+.32*N2+.17*N3+.17*N1),0,.55)
-        for sx in(-.78,.78): w=np.exp(-((X-cx-sx)/.16)**2)*np.clip(t/.4+1,0,1)*np.clip((4.8-t),0,1)*(.6+.4*rng.random()); d*=1-.13*w*(1+.6*N2.clip(-1,1))
+        d*=1-oil*np.clip(np.clip(1.15-np.abs(X-cx)/.99,0,1)*np.clip(t/.5,0,1)*np.clip((4.9*L.K-t)/.9,0,1)*(.34+.32*N2+.17*N3+.17*N1),0,.55)
+        for sx in(-.78,.78): w=np.exp(-((X-cx-sx)/.16)**2)*np.clip(t/.4+1,0,1)*np.clip((4.8*L.K-t),0,1)*(.6+.4*rng.random()); d*=1-.13*w*(1+.6*N2.clip(-1,1))
         if rng.random()<.7: ox,ot=cx+rng.normal(0,.25),1.0+rng.random()*.7; q=np.hypot(X-ox,(t-ot)*.8); d*=1-.42*np.clip(1.1-q/(.22+.14*rng.random())+.35*N3,0,1)
     d*=1-st*(.34+.11*N1+.10*N2); d*=1+.045*N1+.035*N2
-    for zz in(3.08,-13.0,19.2): d*=1+.07*np.exp(-((Z-zz)/2.1)**4)
+    for zz in(3.08*L.K,-13.0*L.K,19.2*L.K): d*=1+.07*np.exp(-((Z-zz)/2.1)**4)
     for k in range(260): x,z=rng.uniform(L.XW,L.XE),rng.uniform(L.ZN,L.ZS); s=rng.uniform(.03,.10); i0,i1=int((z-L.ZN-.3)/H*n),int((z-L.ZN+.3)/H*n);j0,j1=int((x-L.XW-.3)/W*n),int((x-L.XW+.3)/W*n); a=slice(max(i0,0),i1),slice(max(j0,0),j1); d[a]*=1-.30*np.clip(1.4-np.hypot(X[a]-x,Z[a]-z)/s,0,1)*rng.random()
     wh=np.clip((m(3,1)+.8*m(9,1)-1.35),0,1)*st; d*=1+.30*wh           # efflorescence in the bays
     J['floorMean']=float(f.mean()); ff=f*np.clip(d,.26,1.28)[...,None]
@@ -100,6 +100,7 @@ def arches(c,l,P,N,U,T):
         for r,y,kind in((R0+ol,y2+.001,0),(R0+.012,y1+.006,0),(R0-.004,y1+.002,0),(R0-.004,y1+.002,1),(R0-.002,y1-.22,1)): rows.append((r,y,kind))
         pairs=((0,1),(1,2),(3,4))
         if c.name=='fit': rows.append((R0+ol+.006,y2-.035,0)); pairs+=((5,0),)       # close the edge so nothing shows behind the lip
+        if c.name=='fit': rows=[(R0-.002,y1-.028,1),(R0-.002,y1-.28,1)]; pairs=((0,1),)      # clean-cut opening: only the dark liner behind it
         for sg in(1,-1):
             for a,b in pairs:
                 q=[];nn=[]
@@ -111,12 +112,12 @@ def arches(c,l,P,N,U,T):
                 dark=rows[a][2]==1 or c.clad>0; P.append(q);N.append(np.concatenate([nn,nn[:,:1]*0],1));U.append(np.tile(DK if dark else PT,(60,1)));T.append(t+n);n+=60
     return np.concatenate(P),np.concatenate(N),np.concatenate(U),np.concatenate(T)
 def car_mesh(m):
-    from carsdf import Car
+    from fitcar import make
     D=np.load(f'build/cars/m_{m}.npz');V=D['V'];U=D['UV'];T=D['T'];l=SPECS[m]['L']; P=np.stack([V[:,1],V[:,2],l/2-V[:,0]],-1); Q=P*np.array([-1,1,1]); PP=np.concatenate([P,Q]); TT=np.concatenate([T[:,::-1],T+len(P)])
     # make sure triangles face outwards
     a=PP[TT];nn=np.cross(a[:,1]-a[:,0],a[:,2]-a[:,0]); c=a.mean(1)-np.array([0,.7,0]); 
     if (nn*c).sum()<0: TT=TT[:,::-1]
-    car=Car(m,**SPECS[m]); nn=car.normal(V[:,0],V[:,1]+1e-4,V[:,2],.012); gm=np.asarray(Image.open(f'build/cars/{m}_n.png'))[...,3]; sz=gm.shape[0]; gv=gm[(U[:,1]*sz).astype(int).clip(0,sz-1),(U[:,0]*sz).astype(int).clip(0,sz-1)]<130; nn[gv]=car.normal(V[gv,0],V[gv,1]+1e-4,V[gv,2],.07); nn[V[:,1]<1e-3,1]=0
+    car=make(m,SPECS[m]); nn=car.normal(V[:,0],V[:,1]+1e-4,V[:,2],.012); gm=np.asarray(Image.open(f'build/cars/{m}_n.png'))[...,3]; sz=gm.shape[0]; gv=gm[(U[:,1]*sz).astype(int).clip(0,sz-1),(U[:,0]*sz).astype(int).clip(0,sz-1)]<130; nn[gv]=car.normal(V[gv,0],V[gv,1]+1e-4,V[gv,2],.07); nn[V[:,1]<1e-3,1]=0
     if 'rglass' in SPECS[m]:                     # near-flat tailgate glass: gentle analytic curvature instead of noisy normals
         rg=gv&(V[:,0]>car.L*.8)&(nn[:,0]>.75); a=nn[rg].mean(0); nn[rg]=np.stack([np.full(rg.sum(),a[0]),.16*V[rg,1]/(car.W/2),np.full(rg.sum(),a[2])],-1)
     nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9; nt=np.stack([nn[:,1],nn[:,2],-nn[:,0]],-1); NN=np.concatenate([nt,nt*np.array([-1,1,1])]); NN=np.concatenate([NN,np.zeros((len(NN),1))],1)
@@ -163,6 +164,8 @@ if __name__=='__main__':
     f=lightmaps(); world(f); wheels(); cars(f)
     J.update(bounds=[L.XW,L.XE,L.ZN,L.ZS],colliders=[{k:(round(float(v),4) if not isinstance(v,str) else v) for k,v in c.items()} for c in L.colliders],lamps=[[m['x'],m['z'],m['g']] for m in L.lamps])
     try: J['cams']=json.load(open('build/photos/calib.json'))['cams']
-    except Exception: pass
+    except Exception: J['cams']=json.load(open('assets/world.json')).get('cams',{})
+    else: J['cams']={k:[L.fx(c[0]),c[1]*L.K,c[2]*L.K,*c[3:]] for k,c in J['cams'].items()}      # photo units -> measured scale
+    J['bay']=dict(w=L.BAYW,d=L.BAYD,s=L.S,aisle=L.AISLE,slab=L.SLAB)
     open('assets/world.bin','wb').write(blob); json.dump(J,open('assets/world.json','w'),separators=(',',':'))
     tot=sum(os.path.getsize(os.path.join(a,b)) for a,_,c in os.walk('assets') for b in c); print('world.bin',len(blob)//1024,'KB; all assets',tot//1024,'KB; tris',{k:v['a']['index'][1]//3 for k,v in J['mesh'].items() if not k.startswith('car_')})

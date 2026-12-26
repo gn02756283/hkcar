@@ -14,7 +14,7 @@ export const steerFor = k => clamp(Math.atan(k * CAR.wb) * CAR.ratio, -CAR.lock,
 // footprint relative to the rear axle: [left, forward]
 const w = CAR.W / 2, a = CAR.nose, b = -CAR.ro;
 export const BODY = [[w, a - .42], [w - .13, a - .15], [w - .38, a], [-(w - .38), a], [-(w - .13), a - .15], [-w, a - .42], [-w, b + .30], [-(w - .10), b + .08], [-(w - .30), b], [w - .30, b], [w - .10, b + .08], [w, b + .30]];
-export const MIRROR = [[.985, CAR.mid + .60], [-.985, CAR.mid + .60]];
+export const MIRROR = [[.90, CAR.mid + .60], [-.90, CAR.mid + .60]];      // 1.98 m over the mirrors
 export const footprint = (x, z, h) => { const s = Math.sin(h), c = Math.cos(h); return BODY.map(([l, f]) => [x + f * s + l * c, z + f * c - l * s]); };
 
 export function near(cols, x, z, r) { return cols.filter(c => { const dx = x - c.x, dz = z - c.z, s = Math.sin(c.a), k = Math.cos(c.a), lx = Math.abs(dx * k - dz * s), lz = Math.abs(dx * s + dz * k); return Math.hypot(Math.max(0, lx - c.hx), Math.max(0, lz - c.hz)) < r; }); }
@@ -48,7 +48,7 @@ export function clearance(cols, x, z, h) {
 const segDist0 = (x, z, c) => { const dx = x - c.x, dz = z - c.z, s = Math.sin(c.a), k = Math.cos(c.a); return Math.hypot(Math.max(0, Math.abs(dx * k - dz * s) - c.hx), Math.max(0, Math.abs(dx * s + dz * k) - c.hz)); };
 
 export class Vehicle {
-  constructor(cols) { this.cols = cols; this.reset(-9.6, 3.08, Math.PI / 2); }
+  constructor(cols) { this.cols = cols; this.reset(-9.05, 2.89, Math.PI / 2); }
   reset(x, z, h) { Object.assign(this, { x, z, h, v: 0, steer: 0, gear: 'P', throttle: 0, brake: 0, acc: 0, dist: 0, pitch: 0, pv: 0, roll: 0, rv: 0, hits: 0, hit: null, rpm: 700, wheelSpin: 0, steerRate: 0, cool: 0 }); }
   get centre() { return [this.x + Math.sin(this.h) * CAR.mid, this.z + Math.cos(this.h) * CAR.mid]; }
   /** creep like a CVT held on the foot brake; everything below walking pace is brake work, as in the real car */

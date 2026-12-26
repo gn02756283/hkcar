@@ -45,7 +45,7 @@ export async function loadWorld(renderer, onProgress) {
   ]);
   const TYPES = { f32: Float32Array, u16: Uint16Array, u32: Uint32Array, u8: Uint8Array, i16: Int16Array };
   const geom = name => {
-    const g = new THREE.BufferGeometry(), own = name === 'car_fit', a = (own ? FJ : J).mesh[name].a, buf = own ? fbin : bin;
+    const g = new THREE.BufferGeometry(), own = name === 'car_fit' || name === 'wheel_rs', a = (own ? FJ : J).mesh[name].a, buf = own ? fbin : bin;
     for (const k in a) {
       const [off, n, type, size, norm] = a[k], arr = new TYPES[type](buf, off, n);
       if (k === 'index') g.setIndex(new THREE.BufferAttribute(arr, 1));
@@ -54,9 +54,9 @@ export async function loadWorld(renderer, onProgress) {
     return g;
   };
   const carNames = Object.keys(J.mesh).filter(n => n.startsWith('car_')).map(n => n.slice(4)); carNames.push('fit');
-  const [floorT, detailT, paintT, platesT, labelsT, lmF, lmR, ...carTex] = await Promise.all([
+  const [floorT, detailT, paintT, platesT, labelsT, lmF, lmR, fitN, ...carTex] = await Promise.all([
     tex('floor.webp', { repeat: true, srgb: true }), tex('detail.webp', { repeat: true }), tex('paint.webp', { srgb: true }),
-    tex('plates.webp', { srgb: true }), tex('labels.webp', { srgb: true }), tex('lm_floor.webp', { nomip: true, aniso: 1 }), tex('lm_rest.webp', { nomip: true, aniso: 1 }),
+    tex('plates.webp', { srgb: true }), tex('labels.webp', { srgb: true }), tex('lm_floor.webp', { nomip: true, aniso: 1 }), tex('lm_rest.webp', { nomip: true, aniso: 1 }), tex('cars/fit_o.webp', { aniso: 4 }),
     ...carNames.flatMap(n => [tex(`cars/${n}_c.webp`, { srgb: true, aniso: 4 }), tex(`cars/${n}_n.webp`, { aniso: 4 })])
   ]);
 
@@ -127,7 +127,7 @@ export async function loadWorld(renderer, onProgress) {
   {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const on = J.lamps.filter(l => l[2] > 0); g.setAttribute('l', new THREE.InstancedBufferAttribute(new Float32Array(on.flat()), 3)); g.instanceCount = on.length;
-    const glow = new THREE.Mesh(g, mat({}, `attribute vec3 l; varying vec2 q; varying float a; void main(){ q=position.xy; vec4 c=viewMatrix*vec4(l.x,2.70,l.y,1.); vec4 e=viewMatrix*vec4(1.,0.,0.,0.); vec2 d=e.xy; float s=.34; c.xy+=q*s+d*q.x*.62; c.z+=.05; a=l.z*smoothstep(.6,2.,-c.z); gl_Position=projectionMatrix*c; }`,
+    const glow = new THREE.Mesh(g, mat({}, `attribute vec3 l; varying vec2 q; varying float a; void main(){ q=position.xy; vec4 c=viewMatrix*vec4(l.x,2.53,l.y,1.); vec4 e=viewMatrix*vec4(1.,0.,0.,0.); vec2 d=e.xy; float s=.34; c.xy+=q*s+d*q.x*.62; c.z+=.05; a=l.z*smoothstep(.6,2.,-c.z); gl_Position=projectionMatrix*c; }`,
       COMMON + `varying vec2 q; varying float a; void main(){ float r=max(0.,1.-length(q)); gl_FragColor=vec4(vec3(1.,.97,.9)*r*r*r*.07*a,1.); }`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.frustumCulled = false; glow.renderOrder = 5; scene.add(glow); scene.userData.glow = glow;
   }
@@ -136,7 +136,7 @@ export async function loadWorld(renderer, onProgress) {
   renderer.compile(scene, new THREE.PerspectiveCamera());
   const pm = new THREE.PMREMGenerator(renderer); scene.userData.glow.visible = false;
   const probe = (x, y, z) => pm.fromScene(scene, 0, .05, 80, { size: 256, position: new THREE.Vector3(x, y, z) }).texture;
-  const envs = [probe(1.9, 1.15, 3.0), probe(1.9, 1.2, -12.6), probe(1.9, 1.2, 18.9)];
+  const envs = [probe(1.78, 1.1, 2.8), probe(1.78, 1.15, -11.8), probe(1.78, 1.15, 17.7)];
   scene.userData.glow.visible = true;
 
   // --- cars
@@ -147,20 +147,22 @@ export async function loadWorld(renderer, onProgress) {
   const carMat = (c, env) => {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMap: envs[env], envMapIntensity: 1, side: THREE.DoubleSide });      // back faces = inside of the body shell
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { tC: { value: carTexMap[c.m][0] }, tN: { value: carTexMap[c.m][1] }, paint: { value: new THREE.Color(...c.c) }, li: { value: c.li }, belt: { value: c.cb.b }, own: { value: c.m === 'fit' ? 1 : 0 }, arch: { value: new THREE.Vector4(...(c.m === 'fit' ? [FJ.w[1], FJ.w[2], FJ.w[0], FJ.w[4] + .026] : [0, 0, 0, 0])) }, uCar: shared.uCar, uLamp: shared.uLamp }); m.userData.u = s.uniforms;
+      Object.assign(s.uniforms, { tC: { value: carTexMap[c.m][0] }, tN: { value: carTexMap[c.m][1] }, paint: { value: new THREE.Color(...c.c) }, li: { value: c.li }, belt: { value: c.cb.b }, own: { value: c.m === 'fit' ? 1 : 0 }, tO: { value: fitN }, arch: { value: new THREE.Vector4(...(c.m === 'fit' ? [FJ.w[1], FJ.w[2], FJ.w[0], FJ.w[4] + .003] : [0, 0, 0, 0])) }, uCar: shared.uCar, uLamp: shared.uLamp }); m.userData.u = s.uniforms;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 cab; varying vec4 vCab; varying vec2 vCuv; varying vec3 vO, vW, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCuv=uv; vO=position; vCab=cab; vW=(modelMatrix*vec4(position,1.)).xyz; vWn=normalize(mat3(modelMatrix)*normal);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D tC,tN; uniform vec3 paint; uniform float li,belt; varying vec4 vCab; varying vec2 vCuv; varying vec3 vO, vW, vWn; float gAO; uniform float own; uniform vec4 arch; ${CARLIGHT}`)
-        .replace('#include <map_fragment>', `if(own>.5&&vCab.a<.02&&abs(vO.x*3.)>.62){ vec2 a=vec2(vO.z*3.,vO.y*3.-arch.z); float ar=min(length(a-vec2(arch.x,0.)),length(a-vec2(arch.y,0.))); bool lip=vCuv.x>.985&&vCuv.y>.985, dk=lip&&vCuv.x>.991; if(dk?(ar>arch.w-.022&&ar<arch.w+.07):(!lip&&ar<arch.w)) discard; }
+        uniform sampler2D tC,tN,tO; uniform mat3 normalMatrix; uniform vec3 paint; uniform float li,belt; varying vec4 vCab; varying vec2 vCuv; varying vec3 vO, vW, vWn; float gAO; uniform float own; uniform vec4 arch; ${CARLIGHT}`)
+        .replace('#include <map_fragment>', `if(own>.5&&vCab.a<.02&&abs(vO.x*3.)>.62){ vec2 a=vec2(vO.z*3.,vO.y*3.-arch.z); float ar=min(length(a-vec2(arch.x,0.)),length(a-vec2(arch.y,0.))); bool lip=vCuv.x>.985&&vCuv.y>.985, dk=lip&&vCuv.x>.991; if(dk?(ar>arch.w&&ar<arch.w+.07):(!lip&&ar<arch.w-(gl_FrontFacing?0.:.03))) discard; }
           vec4 tc=texture2D(tC,vCuv); vec4 t2=texture2D(tN,vCuv); float tn=t2.r, inside=max(step(.02,vCab.a),gl_FrontFacing?0.:1.); if(t2.a<.62&&vCab.a<.02) discard; diffuseColor.rgb=mix(paint,tc.rgb*tc.rgb*.35+tc.rgb*.65,smoothstep(.02,.98,tc.a));
           float hY=vO.y*3.; gAO=mix(.24,1.,smoothstep(.0,.80,hY));
-          if(inside>.5){ if(vCab.a>.02){ diffuseColor.rgb=vCab.rgb*vCab.rgb; gAO=vCab.a*.62; } else { float up=smoothstep(belt-.02,belt+.05,hY); diffuseColor.rgb=mix(vec3(.035,.035,.037),vec3(.27,.262,.245),up); gAO=mix(.28,.42,up); if(own>.5){ up=smoothstep(1.03,1.12,hY); diffuseColor.rgb=mix(vec3(.030,.030,.031),vec3(.30,.292,.275),up); vec3 fn=normalize(cross(dFdx(vO),dFdy(vO))); gAO=mix(.26,.40,up)*(.62+.38*abs(fn.x)+.12*abs(fn.z))*mix(1.12,.86,smoothstep(1.2,1.5,hY)); } } tc.a=1.; tn=.9; }`)
+          if(inside>.5){ if(vCab.a>.02){ diffuseColor.rgb=vCab.rgb*vCab.rgb; gAO=vCab.a*.62; } else { float up=smoothstep(belt-.02,belt+.05,hY); diffuseColor.rgb=mix(vec3(.035,.035,.037),vec3(.27,.262,.245),up); gAO=mix(.28,.42,up); if(own>.5){ up=smoothstep(1.03,1.12,hY); diffuseColor.rgb=mix(vec3(.030,.030,.031),vec3(.30,.292,.275),up); vec3 fn=normalize(vec3(-vO.x,.36-vO.y,-.1-vO.z)); gAO=mix(.26,.40,up)*(.62+.38*abs(fn.x)+.12*abs(fn.z))*mix(1.12,.86,smoothstep(1.2,1.5,hY)); } } tc.a=1.; tn=.9; }`)
+        .replace('#include <normal_fragment_maps>', `if(own>.5&&inside<.5&&!(vCuv.x>.985&&vCuv.y>.985)){ vec3 o=texture2D(tO,vCuv).rgb*2.-1.; vec3 q=normalize(normalMatrix*vec3(o.y*(vO.x<0.?-1.:1.),o.z,-o.x)); if(dot(q,normal)>.2) normal=q; }
+          else if(own>.5&&inside>.5&&vCab.a<.02) normal=normalize(normalMatrix*vec3(-vO.x,.36-vO.y,-.1-vO.z));`)      // creases, shut lines, grille: surface detail of the own car
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.11,max(.045,tn),tc.a);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=(1.-inside)*tc.a*smoothstep(.45,.60,min(tc.r,tc.b))*step(tn,.21)*step(.1,tn);')
         .replace('#include <opaque_fragment>', `outgoingLight*=li*gAO;
           if(own<.5) outgoingLight+=diffuseColor.rgb*(1.-inside)*carLight(vW,vWn)*.8+.03*(1.-inside)*carLight(vW,vWn);
           else if(inside<.5){ vec3 q=vO*3.; float red=smoothstep(.03,.14,tc.r-tc.g*2.)*tc.a*(.35+tc.r), wh=step(.3,tc.g)*tc.a;
-            if(q.z<-1.2){ outgoingLight+=vec3(1.,.03,.02)*red*(uLamp.x*1.1+uLamp.z*.10)+vec3(1.,.95,.85)*wh*uLamp.y*1.4*step(.6,abs(q.x)); }
+            if(q.z<-1.2){ outgoingLight+=vec3(1.,.03,.02)*red*(uLamp.x*1.5*step(.755,q.y)+uLamp.z*.05)+vec3(1.,.95,.85)*wh*uLamp.y*1.4*step(.6,abs(q.x)); }
             else if(q.z>1.2&&abs(q.x)>.38&&q.y>.62) outgoingLight+=vec3(1.,.97,.9)*tc.a*smoothstep(.25,.7,tc.b)*uLamp.z*2.5; }
           #include <opaque_fragment>`);
     };
@@ -205,7 +207,7 @@ export async function loadWorld(renderer, onProgress) {
     m.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float k; varying float vK; varying float vWy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=k; vWy=(instanceMatrix*vec4(position,1.)).y+' + y0.toFixed(3) + ';');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vK; varying float vWy;')
-        .replace('#include <color_fragment>', 'vec3 rim=vColor.rgb; float sp=step(.5,vK)*step(vK,1.5), br=step(1.5,vK); diffuseColor.rgb=mix(vec3(.016),rim,sp); diffuseColor.rgb=mix(diffuseColor.rgb,rim*.22+.008,br);')
+        .replace('#include <color_fragment>', 'vec3 rim=vColor.rgb; float sp=step(.5,vK)*step(vK,1.5), br=step(1.5,vK); diffuseColor.rgb=mix(vec3(.016),rim,sp); diffuseColor.rgb=mix(diffuseColor.rgb,(rim*.22+.008)*(vK>2.5?.16:1.),br);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.85,.30,sp+br*.5);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=sp*.75;')
         .replace('#include <opaque_fragment>', 'outgoingLight*=mix(.16,.62,smoothstep(.0,.62,vWy));\n#include <opaque_fragment>');
     };
@@ -224,7 +226,7 @@ export async function loadWorld(renderer, onProgress) {
   // the player's car body + glass (rotating wheels, cockpit and mirrors are added in drive.js)
   const makePlayer = paint => {
     const c = { m: 'fit', c: paint, li: 1, cb: FJ.cb }, body = new THREE.Mesh(carGeo.fit, carMat(c, 0)), glass = new THREE.Mesh(glassGeo.fit, glassMat(c, 0)); body.scale.setScalar(3); glass.scale.setScalar(3); glass.renderOrder = 3;
-    return { body, glass, w: FJ.w, wheelGeo: geom('wheel2'), wheelMat: wheelMatOf(FJ.w[0]), env: envs[0], setLight(v) { for (const m of [body.material, glass.material]) if (m.userData.u) m.userData.u.li.value = v; } };
+    return { body, glass, w: FJ.w, decals: FJ.decals, wheelGeo: geom('wheel_rs'), wheelMat: wheelMatOf(FJ.w[0]), env: envs[0], setLight(v) { for (const m of [body.material, glass.material]) if (m.userData.u) m.userData.u.li.value = v; } };
   };
   return { scene, data: J, shared, makePlayer, OUT, COMMON };
 }

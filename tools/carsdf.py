@@ -110,12 +110,17 @@ class Car:
         g=np.stack([s.f(x+h,y,z)-s.f(x-h,y,z),s.f(x,y+h,z)-s.f(x,y-h,z),s.f(x,y,z+h)-s.f(x,y,z-h)],-1)
         return g/np.maximum(np.linalg.norm(g,axis=-1,keepdims=True),1e-9)
 
-def surface_nets(car,h=.02):
+def field_slice(a):
+    name,x,Y,Z=a; from fitcar import make; from carspecs import SPECS; return make(name,SPECS[name]).f(np.full(Y.shape,x),Y,Z).astype(np.float32)
+def surface_nets(car,h=.02,pool=None):
     xs=np.arange(-.12,car.L+.14,h); ys=np.arange(-car.W/2-.34,car.W/2+.34+h,h); ys=ys-ys[np.argmin(np.abs(ys))]+h/2
     zs=np.arange(.02,car.H+.12,h)
     V=np.empty((len(xs),len(ys),len(zs)),np.float32)
     Y,Z=np.meshgrid(ys,zs,indexing='ij')
-    for i,x in enumerate(xs): V[i]=car.f(np.full(Y.shape,x),Y,Z)
+    if pool:
+        for i,v in enumerate(pool.imap(field_slice,[(car.name,x,Y,Z) for x in xs],4)): V[i]=v
+    else:
+        for i,x in enumerate(xs): V[i]=car.f(np.full(Y.shape,x),Y,Z)
     ins=V<0; nx,ny,nz=V.shape
     S=np.zeros((nx-1,ny-1,nz-1),int)
     for a in(0,1):

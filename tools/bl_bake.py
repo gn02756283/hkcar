@@ -57,7 +57,7 @@ em={}
 for g in sorted({m['g'] for m in L.lamps}):
     if g>0: t=T[np.abs(C[T[:,0],0]-g)<1e-3]; obj(f'lamp{g}',P,t,mat(f'e{g}',(1,.965,.90),95*g))
 # dim night light down the exit ramp
-bpy.ops.object.light_add(type='AREA',location=(19.5,-(L.ZS+7.5),3.2)); l=bpy.context.object.data; l.energy=90; l.size=3; l.color=(.75,.85,1)
+bpy.ops.object.light_add(type='AREA',location=((L.EX0+L.EX1)/2,-(L.ZS+7.5),3.2)); l=bpy.context.object.data; l.energy=90; l.size=3; l.color=(.75,.85,1)
 def bake(o,img=None):
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o
     if img is not None:

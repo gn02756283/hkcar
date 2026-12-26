@@ -126,7 +126,7 @@ export function buildCockpit(env) {
   const lever = new THREE.Group(); lever.position.set(.02, .50, .37); { const G = new Soup(); G.add(new THREE.CylinderGeometry(.010, .012, .12, 10), BLK, .5, 0, at(0, .06, 0)); G.add(rbox(.050, .085, .058, .024), LEA, .5, 0, at(0, .145, -.004)); lever.add(G.mesh(wheelMat)); } inn.add(lever);
 
   // --- door mirrors (outside)
-  const E = new Soup(); const DM = [V(.925, 1.045, .60), V(-.925, 1.045, .60)];
+  const E = new Soup(); const DM = [V(.872, 1.045, .60), V(-.872, 1.045, .60)];
   const AIM = [V(.200, -.115, -1), V(-.200, -.115, -1)], MN = DM.map((p, i) => EYE.clone().sub(p).normalize().add(AIM[i].clone().normalize()).normalize());
   DM.forEach((p, i) => { const s = i ? -1 : 1, n = MN[i], q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, V(0, 0, 0), V(0, 1, 0))), put = (d, dx = 0, dy = 0) => new THREE.Matrix4().compose(p.clone().addScaledVector(n, -d).add(V(dx, dy, 0).applyQuaternion(q)), q, V(1, 1, 1));
     E.add(rbox(.232, .156, .060, .026), [.007, .007, .008], .08, 0, put(.0295)); E.add(rbox(.214, .140, .100, .048), [.007, .007, .008], .08, 0, put(.066)); E.add(rbox(.11, .010, .008, .003), [.55, .30, .05], .15, 0, put(.115, -s * .03, .01));

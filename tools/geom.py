@@ -98,7 +98,7 @@ def clutter():
         # underside
         grid(s,(m['x']-.63,L.SLAB-.045,m['z']-.025),(1.26,0,0),(0,0,.05),(.72,.72,.70),'plain')
     # door/hose boxes on the wall, exit barrier
-    r=Soup();bx(r,6.0,.10,.05,(1,1,1),'plain');a=r.out();a[0]+=np.array([(L.EX0+L.EX1)/2,.92,L.ZS+.7]);
+    r=Soup();bx(r,L.EX1-L.EX0-.2,.10,.05,(1,1,1),'plain');a=r.out();a[0]+=np.array([(L.EX0+L.EX1)/2,.92,L.ZS+.7]);
     s.add(a[0],a[1],a[2],(.75,.55,.02),a[4]);r=Soup();bx(r,.34,1.05,.34,(.75,.55,.02),'plain');a=r.out();a[0]+=np.array([L.EX0+.35,0,L.ZS+.7]);s.add(*a)
     return s.out()
 def signs():

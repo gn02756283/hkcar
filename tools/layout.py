@@ -1,15 +1,21 @@
 """Single source of truth for the car park. three.js axes: +X along the aisle (bay 70 -> 68 -> 66),
-+Y up, +Z from my bay across the aisle. Bay 68 (mine) is X 0..2.5, Z -5..0. Metres.
-Numbers come from solving camera poses of the reference photos (bay = 2.5 x 5 m)."""
++Y up, +Z from my bay across the aisle. Bay 68 (mine) is X 0..2.337, Z -4.699..0. Metres.
+Measured on site: bay 92 x 185 in, white pillar 18 x 31.5 in.  Everything else was solved from the photos while the bay was
+assumed to be 2.5 x 5 m, so those "photo" numbers are kept as they were and scaled here: K for z / heights / object sizes, fx() along the aisle."""
 import math, random, numpy as np
-BAYW,BAYD,S,AISLE=2.5,5.0,7.93,6.16
-XW,XE,ZN,ZS=-28.2,27.7,-21.2,22.5
-SLAB,SOF,SOF2=2.79,2.31,2.36
-PX0,PX1=-0.47,-0.01                      # pillar extent along X (module 0)
-PW,PL=PX1-PX0,0.87
-ROWZ=[-16.80,-9.13,-0.74,6.90,15.43]     # pillar row centres
+IN=.0254
+BAYW,BAYD=92*IN,185*IN; PW,PL=18*IN,31.5*IN      # measured
+S=3*BAYW+PW; PX0,PX1=-PW,0.0                      # pillar module; pillar extent along X (module 0)
+K=BAYD/5.0
+def fx(x):
+    """photo x -> real x, piecewise so that pillars, lines and what stands next to them keep their relation"""
+    k=math.floor((x+.47)/7.93); return S*k+float(np.interp(x-7.93*k,[-.47,-.01,2.5,5.0,7.46],[PX0,PX1,BAYW,2*BAYW,3*BAYW]))
+AISLE=6.16*K
+XW,XE,ZN,ZS=fx(-28.2),fx(27.7),-21.2*K,22.5*K
+SLAB,SOF,SOF2=2.79*K,2.31*K,2.36*K
+ROWZ=[z*K for z in(-16.80,-9.13,-0.74,6.90,15.43)]     # pillar row centres
 KS=range(-3,4)
-FRONT={'A':0.0,'B':-9.90,'C':AISLE,'D':16.16,'E':-16.06}   # front (aisle side) line of each bay row
+FRONT={'A':0.0,'B':-9.90*K,'C':AISLE,'D':16.16*K,'E':-16.06*K}   # front (aisle side) line of each bay row
 DIRZ={'A':-1,'B':1,'C':1,'D':-1,'E':-1}  # direction from front line into the bay
 rnd=random.Random(68)
 
@@ -26,10 +32,11 @@ def box(x0,x1,y0,y1,z0,z1,faces='xXzZyY',mat='wall',dens=26):
     if 'y' in faces: quad((x0,y0,z0),(dx,0,0),(0,0,dz),mat,dens)
     if 'Y' in faces: quad((x0,y1,z1),(dx,0,0),(0,0,-dz),mat,dens)
 colliders=[]  # dict(type,x0..)/obb
-def collide(x0,x1,z0,z1,h,kind): colliders.append(dict(x=(x0+x1)/2,z=(z0+z1)/2,hx=(x1-x0)/2,hz=(z1-z0)/2,a=0,h=h,kind=kind))
+def solid(x0,x1,z0,z1,h,kind): colliders.append(dict(x=(x0+x1)/2,z=(z0+z1)/2,hx=(x1-x0)/2,hz=(z1-z0)/2,a=0,h=h,kind=kind))
+def collide(x0,x1,z0,z1,h,kind): solid(fx(x0),fx(x1),z0*K,z1*K,h*K,kind)      # photo units
 
 # ------------------------------------------------ shell
-EX0,EX1=16.4,22.6                        # exit opening in the +Z wall
+EX0,EX1=fx(16.4),fx(22.6)                        # exit opening in the +Z wall
 quad((XW,0,ZS),(XE-XW,0,0),(0,0,ZN-ZS),'floor',0,'floor')
 quad((XW,SLAB,ZN),(XE-XW,0,0),(0,0,ZS-ZN),'ceil',26)
 quad((XW,0,ZS),(0,0,ZN-ZS),(0,SLAB,0),'wall',26); quad((XE,0,ZN),(0,0,ZS-ZN),(0,SLAB,0),'wall',26)
@@ -40,14 +47,14 @@ quad((EX0,0,ZS),(XW-EX0,0,0),(0,SLAB,0)); quad((XE,0,ZS),(EX1-XE,0,0),(0,SLAB,0)
 RL=9.0
 quad((EX0,0,ZS+RL),(EX1-EX0,0,0),(0,0,-RL),'conc',20); quads[-1]['p'][1]=1.1; quads[-1]['v'][1]=-1.1
 quad((EX0,0,ZS+RL),(0,0,-RL),(0,2.6,0),'wall',20); quad((EX1,0,ZS),(0,0,RL),(0,2.6,0),'wall',20); quad((EX1,1.1,ZS+RL),(EX0-EX1,0,0),(0,1.5,0),'wall',20)
-for a in((XW-.3,XE+.3,ZN-.3,ZN),(XW-.3,XW,ZN,ZS),(XE,XE+.3,ZN,ZS),(XW,EX0,ZS,ZS+.3),(EX1,XE,ZS,ZS+.3)): collide(a[0],a[1],a[2],a[3],3,'wall')
-collide(EX0,EX1,ZS+.6,ZS+.9,1.2,'barrier')
+for a in((XW-.3,XE+.3,ZN-.3,ZN),(XW-.3,XW,ZN,ZS),(XE,XE+.3,ZN,ZS),(XW,EX0,ZS,ZS+.3),(EX1,XE,ZS,ZS+.3)): solid(a[0],a[1],a[2],a[3],3,'wall')
+solid(EX0,EX1,ZS+.6,ZS+.9,1.2,'barrier')
 # pillars
 for k in KS:
     for i,zc in enumerate(ROWZ):
         x0,x1=PX0+S*k,PX1+S*k; near=(i in(2,3)) 
         box(x0,x1,0,SOF,zc-PL/2,zc+PL/2,'xXzZ','pillar',70 if near else 34)
-        collide(x0,x1,zc-PL/2,zc+PL/2,3,'pillar')
+        solid(x0,x1,zc-PL/2,zc+PL/2,3,'pillar')
 # beams: along X over the pillar rows, across at pillar lines and mid span
 XC=[(PX0+PX1)/2+S*k/2 for k in range(-6,8)]
 XC=[x for x in XC if XW+.3<x<XE-.3]
@@ -63,7 +70,7 @@ for i,x in enumerate(XC):
 # ------------------------------------------------ lights
 lamps=[]
 xe=[XW]+XC+[XE]
-LZ=[(ROWZ[0]+ZN)/2-.1,(ROWZ[0]+ROWZ[1])/2,(ROWZ[1]+ROWZ[2])/2+.35,3.08,(ROWZ[3]+ROWZ[4])/2,(ROWZ[4]+ZS)/2]
+LZ=[(ROWZ[0]+ZN)/2-.1,(ROWZ[0]+ROWZ[1])/2,(ROWZ[1]+ROWZ[2])/2+.35,3.08*K,(ROWZ[3]+ROWZ[4])/2,(ROWZ[4]+ZS)/2]
 for zi,z in enumerate(LZ):
     for a,b in zip(xe[:-1],xe[1:]):
         g=1.0
@@ -73,9 +80,9 @@ for zi,z in enumerate(LZ):
 # ------------------------------------------------ pipes (polyline, radius, colour)
 RED=(.19,.010,.016); CREAM=(.66,.62,.52); GAL=(.55,.55,.52)
 pipes=[]
-def pipe(pts,r,c,**k): pipes.append(dict(pts=[tuple(map(float,p)) for p in pts],r=r,c=c,**k))
-MX=7.02
-pipe([(XW,2.55,5.72),(MX-.12,2.55,5.72),(MX-.12,2.2,5.72)],.052,RED); pipe([(MX,2.2,ZN),(MX,2.2,ZS)],.062,RED,flange=3.1)
+def pipe(pts,r,c,**k): pipes.append(dict(pts=[(float(p[0]),p[1]*K,min(ZS,max(ZN,p[2]*K))) for p in pts],r=r,c=c,**k))
+MX=fx(7.02)
+pipe([(XW,2.55,5.72),(MX-.12,2.55,5.72),(MX-.12,2.2,5.72)],.052,RED); pipe([(MX,2.2,-30),(MX,2.2,30)],.062,RED,flange=3.1)
 pipe([(MX+.0,2.55,-10.8),(XE,2.55,-10.8)],.045,RED)
 for a,b in zip(xe[:-1],xe[1:]):
     m=(a+b)/2+.35
@@ -84,12 +91,12 @@ for a,b in zip(xe[:-1],xe[1:]):
     pipe([(m,2.60,-2.4),(m,2.60,-6.6),(m,2.52,-6.6)],.019,RED,heads=[.5],hang=1)
     pipe([(m,2.60,-10.2),(m,2.60,-15.6),(m,2.5,-15.6)],.019,RED,heads=[.5],hang=1)
     pipe([(m,2.60,8.6),(m,2.60,13.6),(m,2.52,13.6)],.019,RED,heads=[.5],hang=1)
-pipe([(-16.95,2.24,ZN+2),(-16.95,2.24,ZS)],.062,CREAM,flange=1.3); pipe([(-16.80,2.17,ZN+2),(-16.80,2.17,ZS)],.018,CREAM)
-for i,x in enumerate((13.4,13.62,14.2)): pipe([(x,2.18+.03*i,7.4),(x,2.18+.03*i,ZS)],.055-.012*i,GAL,flange=1.8)
-pipe([(15.0,0,7.6),(15.0,2.25,7.6),(15.0,2.25,ZS)],.055,CREAM,flange=1.6)
+pipe([(fx(-16.95),2.24,-19.2),(fx(-16.95),2.24,30)],.062,CREAM,flange=1.3); pipe([(fx(-16.80),2.17,-19.2),(fx(-16.80),2.17,30)],.018,CREAM)
+for i,x in enumerate(map(fx,(13.4,13.62,14.2))): pipe([(x,2.18+.03*i,7.4),(x,2.18+.03*i,30)],.055-.012*i,GAL,flange=1.8)
+pipe([(fx(15.0),0,7.6),(fx(15.0),2.25,7.6),(fx(15.0),2.25,30)],.055,CREAM,flange=1.6)
 
 # ------------------------------------------------ bays, lines and floor paint
-STRIP=.062
+STRIP=.058
 lines=[]     # x0,x1,z0,z1
 marks=[]     # kind,text,x,z(centre),w,h,rot(0 read from +Z, 1 read from -Z)
 bay=[]
@@ -106,24 +113,28 @@ def addrow(row,num0,ks,skip=()):
             lines.append((x0,x1,f-STRIP/2,f+STRIP/2))
             t=PL_TXT[(n*7)%len(PL_TXT)]
             t={68:'',67:PL_TXT[0],66:PL_TXT[1],65:PL_TXT[2],69:PL_TXT[3],71:PL_TXT[4]}.get(n,t) if row=='A' else t
-            lx=(x0+.46) if d<0 else (x1-.46); s=1 if d<0 else -1
-            marks.append(('plate',t,lx,f+d*.215,.77,.35,0 if d<0 else 1))
-            marks.append(('rsv','',lx-.01*s,f-d*.265,.74,.42,0 if d<0 else 1))
-            marks.append(('num',str(n),(x0+1.36) if d<0 else (x1-1.36),f+d*.19,.46,.20,0 if d<0 else 1))
+            lx=(x0+.46*K) if d<0 else (x1-.46*K); s=1 if d<0 else -1
+            marks.append(('plate',t,lx,f+d*.215*K,.77*K,.35*K,0 if d<0 else 1))
+            marks.append(('rsv','',lx-.01*s,f-d*.265*K,.74*K,.42*K,0 if d<0 else 1))
+            marks.append(('num',str(n),(x0+1.36*K) if d<0 else (x1-1.36*K),f+d*.19*K,.46*K,.20*K,0 if d<0 else 1))
 addrow('A',68,range(-3,3)); addrow('C',95,range(-3,2)); addrow('B',110,range(-3,3)); addrow('D',140,range(-3,2)); addrow('E',178,range(-3,3))
-lines.append((-8.6,-7.9,-5.04,-4.96)); 
+lines.append((fx(-8.6),fx(-7.9),-5.04*K,-4.96*K)); 
+n_arrow=len(marks)
 marks.append(('arrow','',-11.4,3.0,2.6,1.15,0)); marks.append(('arrow','',10.5,-13.0,2.6,1.15,1)); marks.append(('arrow','',-13.0,19.2,2.6,1.15,0))
 marks.append(('drain','',-12.35,5.55,.62,.42,0)); marks.append(('drain','',4.0,-10.6,.62,.42,0))
+marks[n_arrow:]=[(k,t,fx(x),z*K,w*K,h*K,q) for k,t,x,z,w,h,q in marks[n_arrow:]]
 
 # ------------------------------------------------ cars: model, colour, nose x,z and heading (deg, 0 = nose toward +Z)
 cars=[]
 CAR_L=dict(x3=(4.648,1.881),vito=(5.14,1.928),wrx=(4.595,1.795),noah=(4.70,1.70),spade=(4.0,1.69),cla=(4.63,1.777),odyssey=(4.83,1.82),zio=(4.70,1.785),fiat=(3.57,1.627),bydsuv=(4.78,1.90),sorento=(4.81,1.90),a4=(4.73,1.842),civic=(4.39,1.878),xv=(4.48,1.80),bmw5=(4.94,1.868),hiace=(4.695,1.695))
 WHITE=(.52,.525,.52); PEARL=(.56,.56,.535); BLACK=(.012,.012,.014); GREY=(.020,.022,.027); SILV=(.42,.43,.44); DGREY=(.012,.013,.017)
 def put(m,c,x,z,h=0,plate='',tail=None,rim=(.55,.55,.56),rimt=0,bake=True):
-    """x,z = nose centre, or tail centre if tail=True"""
-    L,W=CAR_L[m]; a=math.radians(h); fx,fz=math.sin(a),math.cos(a)
-    if tail: cx,cz=x+fx*L/2,z+fz*L/2
-    else: cx,cz=x-fx*L/2,z-fz*L/2
+    """x,z = nose centre, or tail centre if tail=True (photo units); cars themselves keep their real size"""
+    x,z=fx(x),z*K
+    L,W=CAR_L[m]; a=math.radians(h); ux,uz=math.sin(a),math.cos(a)
+    if tail: cx,cz=x+ux*L/2,z+uz*L/2
+    else: cx,cz=x-ux*L/2,z-uz*L/2
+    if abs(uz)>.9: cz=min(max(cz,ZN+L/2+.12),ZS-L/2-.12)
     cars.append(dict(m=m,c=c,x=round(cx,3),z=round(cz,3),h=h,plate=plate,rim=rim,rt=rimt)); colliders.append(dict(x=cx,z=cz,hx=W/2-.02,hz=L/2-.02,a=a,h=1.5,kind='car',m=m))
 BR=(.012,.012,.013)
 put('x3',WHITE,4.70,.14,0.6,'QL 268',rim=BR,rimt=1)
@@ -135,7 +146,7 @@ put('bmw5',WHITE,9.22,-5.95,180,'QT 904',tail=True,rimt=1)
 put('noah',PEARL,11.75,-5.35,180,'QT 862',tail=True)
 put('bydsuv',BLACK,14.2,-5.5,180,'QD 6527',tail=True)
 put('odyssey',SILV,-9.6,-5.4,180,'QP 1472',tail=True); put('a4',BLACK,-12.2,-5.3,180,'QZ 6234',tail=True)
-put('zio',GREY,-17.2,-5.3,180,'QB 8966',tail=True); put('hiace',WHITE,-19.9,-5.2,180,'QZ 4138',tail=True); put('cla',BLACK,17.1,-5.3,180,'QH 712',tail=True)
+put('zio',GREY,-17.32,-5.7,180,'QB 8966',tail=True); put('hiace',WHITE,-19.9,-5.2,180,'QZ 4138',tail=True); put('cla',BLACK,17.1,-5.3,180,'QH 712',tail=True)
 put('sorento',GREY,-17.4,-.35,0,'QD 8306',rimt=1); put('fiat',WHITE,-22.4,-.4,0,'QJ 85')
 put('a4',(.10,.012,.012),19.6,-.4,0,'QJ 324',rimt=1)
 # row C (noses to the aisle, facing -Z)
@@ -145,22 +156,25 @@ put('a4',GREY,-1.7,6.75,180,'QF 2477',rimt=1); put('bydsuv',BLACK,-4.2,6.40,180,
 put('sorento',(.010,.028,.066),-9.6,6.28,180,'QM 7254',rimt=1); put('civic',BLACK,-12.15,6.35,180,'QT 848',rimt=1,rim=BR); put('a4',BLACK,-14.6,6.30,180,'QX 1667',rimt=1)
 put('noah',PEARL,-17.5,6.5,180,'QL 4537'); put('wrx',(.02,.05,.20),-22.6,6.5,180,'QN 723',rimt=1)
 # east wall
-put('noah',SILV,22.65,3.35,90,'QE 984',tail=True); put('xv',(.075,.16,.125),22.85,5.62,91,'QH 739',tail=True,rimt=1)
+put('noah',SILV,22.65,3.35,90,'QE 984',tail=True); put('xv',(.075,.16,.125),22.7,5.45,91,'QH 739',tail=True,rimt=1)
 put('zio',GREY,24.9,-3.4,0,'QM 7665')
 # row E (against the far wall) and D
 put('hiace',BLACK,4.15,-16.4,0,'QP 6528'); put('sorento',BLACK,9.2,-16.5,0,'QA 334',rimt=1); put('civic',GREY,-6.7,-16.5,0,'QJ 501'); put('noah',WHITE,-14.9,-16.4,0,'QV 1674'); put('xv',SILV,14.2,-16.5,0,'QU 942'); put('spade',WHITE,-1.7,-16.5,0,'QP 4674'); put('bmw5',BLACK,-20,-16.4,0,'QH 34',rimt=1); put('odyssey',WHITE,19.5,-16.4,0,'QU 6780')
-put('wrx',(.40,.02,.02),-9.6,11.6,0,'QE 8608',tail=True); put('hiace',WHITE,3.75,11.5,0,'QV 3492',tail=True); put('cla',SILV,-14.6,11.6,0,'QL 82',tail=True); put('x3',BLACK,9.2,11.5,0,'QE 6519',tail=True,rimt=1); put('xv',WHITE,-1.75,11.6,0,'QF 950',tail=True); put('sorento',WHITE,-20,11.5,0,'QX 7671',tail=True)
+put('wrx',(.40,.02,.02),-9.6,11.6,0,'QE 8608',tail=True); put('hiace',WHITE,3.75,11.5,0,'QV 3492',tail=True); put('cla',SILV,-14.6,11.6,0,'QL 82',tail=True); put('x3',BLACK,9.2,11.5,0,'QE 6519',tail=True,rimt=1); put('xv',WHITE,-1.75,12.0,0,'QF 950',tail=True); put('sorento',WHITE,-20,11.5,0,'QX 7671',tail=True)
 
 # ------------------------------------------------ clutter: (shape, x,y,z centre-bottom, size, yaw, colour, label)
 props=[]
-def prop(kind,x,z,sx,sy,sz,c,y=0,yaw=0,label=None,**k): props.append(dict(kind=kind,x=x,y=y,z=z,s=(sx,sy,sz),c=c,yaw=yaw,label=label,**k))
+PZ=0      # extra shift of the pile that is being placed
+def prop(kind,x,z,sx,sy,sz,c,y=0,yaw=0,label=None,**k): props.append(dict(kind=kind,x=fx(x),y=y*K,z=z*K+PZ,s=(sx*K,sy*K,sz*K),c=c,yaw=yaw,label=label,**k))
 CARD=(.42,.27,.14); PLY=(.50,.34,.19); BIN=(.50,.53,.55)
-# pile behind bay 67
-prop('box',4.05,-5.75,2.35,1.12,.55,PLY,label='ply'); collide(2.9,5.2,-6.05,-4.2,1.1,'junk')
+# pile behind bay 67 (bay is shallower than first assumed, so the pile sits a little further back to stay clear of the car)
+PZ=-.34
+prop('box',4.05,-5.75,2.35,1.12,.55,PLY,label='ply'); solid(fx(2.9),fx(5.2),-6.05*K+PZ,-4.54,1.0,'junk')
 prop('ladder',3.22,-5.33,.52,1.52,.30,(.42,.24,.10),yaw=4)
 prop('box',3.05,-4.62,.40,.24,.30,(.55,.36,.10),label='jp'); prop('box',3.55,-4.66,.52,.36,.36,CARD,label='50'); prop('box',4.25,-4.70,.62,.34,.40,(.20,.20,.24),label='check'); prop('box',3.75,-5.1,.9,.34,.5,(.03,.05,.12)); prop('box',3.0,-5.08,.5,.45,.5,(.02,.02,.025))
 prop('bag',2.98,-4.85,.62,.50,.50,(.018,.018,.022),y=.22); prop('bag',3.36,-4.8,.36,.22,.34,(.02,.08,.30),y=.33); prop('box',3.72,-5.02,.42,.30,.30,(.06,.26,.42),y=.36,yaw=18,label='flower',tilt=14); prop('box',4.12,-4.98,.46,.26,.36,(.55,.03,.04),y=.36,yaw=-10,label='nian',tilt=-8)
 prop('bag',4.32,-5.15,.42,.32,.36,(.62,.62,.64),y=.60); prop('bag',4.0,-5.2,.36,.28,.3,(.30,.34,.50),y=.66); prop('box',4.62,-5.2,.45,.26,.35,CARD,y=.62,yaw=12); prop('bag',4.7,-4.95,.40,.34,.36,(.20,.20,.21),y=.3)
+PZ=0
 prop('jug',2.62,-4.28,.20,.33,.20,(.70,.72,.70)); prop('jug',2.80,-4.12,.24,.36,.22,(.72,.73,.70))
 # red beer cartons by pillar G and storage in bay 65/64
 prop('box',8.17,-.56,.46,.35,.30,(.55,.015,.02),label='beer'); prop('box',8.17,-.56,.46,.35,.30,(.55,.015,.02),y=.35,label='beer'); collide(7.93,8.41,-.72,-.40,.7,'junk')
@@ -185,7 +199,7 @@ prop('box',-27.2,-13,1.2,1.0,.8,CARD); prop('box',-27.2,-11.8,1.0,.8,.8,PLY,labe
 # ------------------------------------------------ signs: (label, centre x,y,z, normal dir, w,h)
 signs=[]
 zfA=ROWZ[2]+PL/2; zfC=ROWZ[3]-PL/2
-def sign(l,x,y,z,n,w,h): signs.append(dict(l=l,p=(x,y,z),n=n,w=w,h=h))
+def sign(l,x,y,z,n,w,h): signs.append(dict(l=l,p=(x,y*K,z),n=n,w=w*K,h=h*K))
 for k in KS:
     xm=(PX0+PX1)/2+S*k
     if k in(0,): sign('arrow',xm,1.80,zfA+.012,'+z',.455,.455); sign('scuff',PX1+.004,.34,ROWZ[2]+.22,'+x',.40,.62); sign('scuff',xm+.12,.42,zfA+.004,'+z',.20,.55)
@@ -196,10 +210,10 @@ for k in KS:
     if k in(-1,1,2): sign('warn',PX0+S*k-.004,1.62,ROWZ[2]-.02,'-x',.62,.24)
     if k in(-2,0,1): sign('warn',PX0+S*k-.004,1.62,ROWZ[1],'-x',.62,.24)
 sign('arrow',(PX0+PX1)/2-2*S,1.80,ROWZ[1]+PL/2+.012,'+z',.46,.46)
-for x in(-22,-14,-3.2,6.0,12.5): sign('warn',x,1.75,ZN+.004,'+z',.9,.34)
-sign('exit',18.4,2.17,ZN+.05,'+z',.52,.2); sign('door',18.4,1.02,ZN+.03,'+z',.95,2.04); sign('reel',20.0,1.35,ZN+.12,'+z',.62,.62)
-sign('exit',19.5,2.16,ZS-.03,'-z',.6,.2)
-sign('warn',XE-.004,1.7,-6,'-x',.9,.34); sign('headroom',19.5,2.55,ZS-.02,'-z',2.0,.3)
+for x in(-22,-14,-3.2,6.0,12.5): sign('warn',fx(x),1.75,ZN+.004,'+z',.9,.34)
+sign('exit',fx(18.4),2.17,ZN+.05,'+z',.52,.2); sign('door',fx(18.4),1.02,ZN+.03,'+z',.95,2.04); sign('reel',fx(20.0),1.35,ZN+.12,'+z',.62,.62)
+sign('exit',(EX0+EX1)/2,2.16,ZS-.03,'-z',.6,.2)
+sign('warn',XE-.004,1.7,-6,'-x',.9,.34); sign('headroom',(EX0+EX1)/2,2.55,ZS-.02,'-z',2.0,.3)
 def flat_quads(atlas): return [q for q in quads if q['atlas']==atlas]
 def pack(size=2048,pad=3,scale=1.0):
     """shelf-pack lightmap charts (atlas 'rest')"""
@@ -218,3 +232,9 @@ if __name__=='__main__':
     for s in(1.0,.95,.9,.85,.8,.75,.7): 
         h=pack(scale=s); print('scale',s,'height',h)
     print(len(quads),'quads',len(cars),'cars',len(props),'props',len(bay),'bays',len(lamps),'lamps',len(colliders))
+    # nothing may stand inside something else after a change of scale
+    def corners(c): a=c['a'];u=np.array([math.cos(a),-math.sin(a)]);v=np.array([math.sin(a),math.cos(a)]);o=np.array([c['x'],c['z']]);return u,v,np.array([o+u*i*c['hx']+v*j*c['hz'] for i,j in((1,1),(1,-1),(-1,-1),(-1,1))])
+    def depth(a,b):
+        ua,va,A=corners(a);ub,vb,B=corners(b); return min(min((A@n).max(),(B@n).max())-max((A@n).min(),(B@n).min()) for n in(ua,va,ub,vb))
+    bad=[(a.get('m',a['kind']),b.get('m',b['kind']),round(a['x'],2),round(a['z'],2),round(depth(a,b),2)) for i,a in enumerate(colliders) for b in colliders[i+1:] if 'car' in(a['kind'],b['kind']) and depth(a,b)>.02]
+    print('overlaps:',bad or 'none')

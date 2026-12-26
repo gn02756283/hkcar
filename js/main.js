@@ -51,14 +51,15 @@ const closeMenu = () => $('menu').classList.remove('show');
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1800); }
 function ui() {
   $('fs').onclick = () => goFull(); $('gear').onclick = () => $('menu').classList.toggle('show'); $('menuX').onclick = closeMenu; $('iosX').onclick = () => $('ios').classList.remove('show');
-  $('home').onclick = () => { photo = null; camera.fov = FOV; camera.updateProjectionMatrix(); walker.place(1.25, 3.4, 0, -.12); toast('68 號車位'); };
+  $('home').onclick = () => { photo = null; camera.fov = FOV; camera.updateProjectionMatrix(); walker.place(1.17, 3.2, 0, -.12); toast('68 號車位'); };
   $('eye').onclick = () => { const sit = walker.eyeT > 1.4; walker.eyeT = sit ? 1.18 : 1.62; $('eye').classList.toggle('on', sit); toast(sit ? '坐姿視線（約 1.18 米，接近駕駛座）' : '站立視線（1.62 米）'); };
   const pv = $('views'); PHOTOS.forEach(([k, n]) => { if (!data.cams?.[k]) return; const b = document.createElement('button'); b.textContent = n; b.onclick = () => photoView(k); pv.append(b); });
   const sens = $('sens'); sens.value = store.get('sens', 1); walker.sens = +sens.value; sens.oninput = () => { walker.sens = +sens.value; store.set('sens', +sens.value); };
   const ex = $('exp'); ex.value = store.get('exp', 1); const setE = () => renderer.toneMappingExposure = BASE_EXP * +ex.value; ex.oninput = () => { setE(); store.set('exp', +ex.value); }; setE();
   const sd = $('snd'); sd.checked = store.get('snd', true); sd.onchange = () => { store.set('snd', sd.checked); if (sd.checked) sfx.start(); sfx.mute(!sd.checked); };
   for (const [id, k] of [['oPip', 'pip'], ['oSelf', 'selfC'], ['oCam', 'rcam'], ['oPdc', 'pdc'], ['oLight', 'lights']]) { const e = $(id); e.checked = drive[k]; e.onchange = () => { drive[k] = e.checked; store.set(k, e.checked); }; }
-  const so = $('oSteer'), sv = () => { $('oSteerV').textContent = Math.round(drive.sSteer * 100) + '%'; }; so.value = drive.sSteer; sv(); so.oninput = () => { drive.sSteer = +so.value; store.set('sSteer', drive.sSteer); sv(); };
+  const op = $('oPress'); op.checked = drive.press; op.onchange = () => { drive.press = drive.sb.press = op.checked; store.set('press', op.checked); };
+  const so = $('oSteer'), sv = () => { $('oSteerV').textContent = Math.round(drive.sSteer * 100) + '%'; }; so.value = drive.sSteer; sv(); so.oninput = () => { drive.sSteer = +so.value; drive.sb.sens = drive.sSteer; store.set('sBtn', drive.sSteer); sv(); };
   const hs = $('oSeat'); hs.checked = store.get('hintSeat', false); hs.onchange = () => store.set('hintSeat', hs.checked);
   $('walkB').onclick = $('driveB').onclick = () => mode(!drive.on); $('mAgain').onclick = () => { closeMenu(); drive.reset(); }; $('mDemo').onclick = () => { closeMenu(); drive.demo(); };
   addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('.panel')) e.preventDefault(); }, { passive: false });
