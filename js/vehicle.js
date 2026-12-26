@@ -14,7 +14,7 @@ export const steerFor = k => clamp(Math.atan(k * CAR.wb) * CAR.ratio, -CAR.lock,
 // footprint relative to the rear axle: [left, forward]
 const w = CAR.W / 2, a = CAR.nose, b = -CAR.ro;
 export const BODY = [[w, a - .42], [w - .13, a - .15], [w - .38, a], [-(w - .38), a], [-(w - .13), a - .15], [-w, a - .42], [-w, b + .30], [-(w - .10), b + .08], [-(w - .30), b], [w - .30, b], [w - .10, b + .08], [w, b + .30]];
-export const MIRROR = [[.90, CAR.mid + .60], [-.90, CAR.mid + .60]];      // 1.98 m over the mirrors
+export const MIRROR = [[.922, CAR.mid + .60], [-.922, CAR.mid + .60]];      // 2.02 m over the mirrors
 export const footprint = (x, z, h) => { const s = Math.sin(h), c = Math.cos(h); return BODY.map(([l, f]) => [x + f * s + l * c, z + f * c - l * s]); };
 
 export function near(cols, x, z, r) { return cols.filter(c => { const dx = x - c.x, dz = z - c.z, s = Math.sin(c.a), k = Math.cos(c.a), lx = Math.abs(dx * k - dz * s), lz = Math.abs(dx * s + dz * k); return Math.hypot(Math.max(0, lx - c.hx), Math.max(0, lz - c.hz)) < r; }); }

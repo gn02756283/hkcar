@@ -57,7 +57,7 @@ function ui() {
   const sens = $('sens'); sens.value = store.get('sens', 1); walker.sens = +sens.value; sens.oninput = () => { walker.sens = +sens.value; store.set('sens', +sens.value); };
   const ex = $('exp'); ex.value = store.get('exp', 1); const setE = () => renderer.toneMappingExposure = BASE_EXP * +ex.value; ex.oninput = () => { setE(); store.set('exp', +ex.value); }; setE();
   const sd = $('snd'); sd.checked = store.get('snd', true); sd.onchange = () => { store.set('snd', sd.checked); if (sd.checked) sfx.start(); sfx.mute(!sd.checked); };
-  for (const [id, k] of [['oPip', 'pip'], ['oSelf', 'selfC'], ['oCam', 'rcam'], ['oPdc', 'pdc'], ['oLight', 'lights']]) { const e = $(id); e.checked = drive[k]; e.onchange = () => { drive[k] = e.checked; store.set(k, e.checked); }; }
+  for (const [id, k] of [['oPip', 'pip'], ['oSelf', 'selfC'], ['oCam', 'rcam'], ['oPdc', 'pdc'], ['oLight', 'lights'], ['oAnt', 'antler']]) { const e = $(id); e.checked = drive[k]; e.onchange = () => { drive[k] = e.checked; store.set(k, e.checked); drive.antlers.visible = drive.antler; }; }
   const so = $('oSteer'), sv = () => { $('oSteerV').textContent = Math.round(drive.sSteer * 100) + '%'; }; so.value = drive.sSteer; sv(); so.oninput = () => { drive.sSteer = +so.value; drive.sb.sens = drive.sSteer; store.set('sBtn', drive.sSteer); sv(); };
   const hs = $('oSeat'); hs.checked = store.get('hintSeat', false); hs.onchange = () => store.set('hintSeat', hs.checked);
   $('walkB').onclick = $('driveB').onclick = () => mode(!drive.on); $('mAgain').onclick = () => { closeMenu(); drive.reset(); }; $('mDemo').onclick = () => { closeMenu(); drive.demo(); };

@@ -26,7 +26,7 @@ const CARLIGHT = /* glsl */`
 
 export async function loadWorld(renderer, onProgress) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05070b);
+  scene.background = new THREE.Color(0xb4b0a7);      // concrete: hairline joints between wall pieces then never show as dark dashes
   const total = { n: 0, done: 0 };
   const track = p => { total.n++; return p.then(v => { total.done++; onProgress(total.done / total.n); return v; }); };
 
@@ -45,7 +45,7 @@ export async function loadWorld(renderer, onProgress) {
   ]);
   const TYPES = { f32: Float32Array, u16: Uint16Array, u32: Uint32Array, u8: Uint8Array, i16: Int16Array };
   const geom = name => {
-    const g = new THREE.BufferGeometry(), own = name === 'car_fit' || name === 'wheel_rs', a = (own ? FJ : J).mesh[name].a, buf = own ? fbin : bin;
+    const g = new THREE.BufferGeometry(), own = name === 'car_fit' || name === 'wheel_rs' || name === 'antler', a = (own ? FJ : J).mesh[name].a, buf = own ? fbin : bin;
     for (const k in a) {
       const [off, n, type, size, norm] = a[k], arr = new TYPES[type](buf, off, n);
       if (k === 'index') g.setIndex(new THREE.BufferAttribute(arr, 1));
@@ -70,11 +70,11 @@ export async function loadWorld(renderer, onProgress) {
 
   // --- walls, ceiling, beams, pillars
   add(geom('rest'), mat({}, /* glsl */`
-    attribute vec2 uv1; attribute float kind; varying vec2 vUv, vL; varying vec3 vP; varying float vK;
+    attribute vec2 uv1; attribute float kind; varying vec2 vUv; centroid varying vec2 vL; varying vec3 vP; varying float vK;
     void main(){ vUv=uv; vL=uv1; vP=position; vK=kind; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`, COMMON + /* glsl */`
-    uniform sampler2D tDetail, lmR; uniform float R; varying vec2 vUv, vL; varying vec3 vP; varying float vK; ${CARLIGHT}
+    uniform sampler2D tDetail, lmR; uniform float R; varying vec2 vUv; centroid varying vec2 vL; varying vec3 vP; varying float vK; ${CARLIGHT}
     void main(){
-      vec3 l=texture2D(lmR,vL).rgb; l*=l*R; l+=carLight(vP,normalize(cross(dFdx(vP),dFdy(vP))));
+      vec3 l=texture2D(lmR,vL).rgb; l*=l*R; vec3 fn=cross(dFdx(vP),dFdy(vP)); float fl=length(fn); if(fl>1e-12) l+=carLight(vP,fn/fl);
       float d1=texture2D(tDetail,vUv*.62).r-.5, d2=texture2D(tDetail,vUv*2.3+.37).r-.5;
       float m=texture2D(tDetail,vUv*.071+vP.xz*.013).g-.5, m2=texture2D(tDetail,vUv*.23+.21).g-.5;
       float pil=step(2.5,vK)*step(vK,3.5), ce=step(.5,vK)*step(vK,1.5), co=step(3.5,vK), wa=step(vK,.5);
@@ -172,7 +172,8 @@ export async function loadWorld(renderer, onProgress) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D tC,tN; uniform mat3 normalMatrix; uniform vec3 paint; uniform float li; varying vec4 vCab, vMt; varying vec2 vCuv, vMk; varying vec3 vO, vON, vCam; vec4 T; vec2 RM; float gAO, inside, kd; uniform vec4 uCar; uniform vec3 uLamp;`)
         .replace('#include <map_fragment>', `kd=floor(vMk.y+.5); vec3 eye=vCam+vO; bool cin=abs(eye.x)<.72&&eye.y>.5&&eye.y<1.46&&eye.z>-1.5&&eye.z<.75;          // seen from a seat
-          inside=vCab.a>.02||(cin&&vO.z<.93&&vMk.y<1.2)||(!gl_FrontFacing&&dot(normalize(vON),normalize(vCam))<.05)?1.:0.; T=vec4(0.); RM=vec2(vMt.a,vMk.x); float hY=vO.y; gAO=mix(.24,1.,smoothstep(.0,.80,hY));
+          inside=vCab.a>.02||(cin&&vMk.y<1.2&&(vO.z<.93||dot(vON,vCam)<0.||(abs(vO.x)>.66&&vO.y>.97&&vO.z<1.15)))||(!gl_FrontFacing&&dot(normalize(vON),normalize(vCam))<.05)?1.:0.; T=vec4(0.); RM=vec2(vMt.a,vMk.x); float hY=vO.y; gAO=mix(.24,1.,smoothstep(.0,.80,hY));
+          if(cin&&vMk.y>1.2) gAO*=.38;                                  // rubber strips stay black against the pale trim
           if(inside>.5){ RM=vec2(.9,0.); if(vCab.a>.02){ diffuseColor.rgb=vCab.rgb*vCab.rgb; gAO=vCab.a*.62; }
             else { float up=smoothstep(1.03,1.12,hY); diffuseColor.rgb=mix(vec3(.030,.030,.031),vec3(.30,.292,.275),up); vec3 fn=normalize(vec3(-vO.x,1.08-vO.y,-.3-vO.z)); gAO=mix(.26,.40,up)*(.62+.38*abs(fn.x)+.12*abs(fn.z))*mix(1.12,.86,smoothstep(1.2,1.5,hY)); if(kd>.5&&up>.5&&!cin) diffuseColor.rgb=vec3(.012); } }
           else if(kd<.5) diffuseColor.rgb=paint;
@@ -248,7 +249,7 @@ export async function loadWorld(renderer, onProgress) {
   // the player's car body + glass (rotating wheels, cockpit and mirrors are added in drive.js)
   const makePlayer = paint => {
     const c = { m: 'fit', c: paint, li: 1, cb: FJ.cb }, body = new THREE.Mesh(carGeo.fit, ownMat(c)), glass = new THREE.Mesh(glassGeo.fit, glassMat(c, 0)); body.scale.setScalar(3); glass.scale.setScalar(3); glass.renderOrder = 3;
-    return { body, glass, w: FJ.w, decals: FJ.decals, wheelGeo: geom('wheel_rs'), wheelMat: wheelMatOf(FJ.w[0]), env: envs[0], setLight(v) { for (const m of [body.material, glass.material]) if (m.userData.u) m.userData.u.li.value = v; } };
+    return { body, glass, w: FJ.w, decals: FJ.decals, wheelGeo: geom('wheel_rs'), antlerGeo: geom('antler'), wheelMat: wheelMatOf(FJ.w[0]), env: envs[0], setLight(v) { for (const m of [body.material, glass.material]) if (m.userData.u) m.userData.u.li.value = v; } };
   };
   return { scene, data: J, shared, makePlayer, OUT, COMMON };
 }

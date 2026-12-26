@@ -32,6 +32,12 @@ function housing(w, h, d, strip = 0) {
   }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
+/** profile [(outward, z)...] swept round a rounded rectangle w x h */
+function ringOf(w, h, r, pr, n = 6) {
+  const g = new THREE.BufferGeometry(), P = [], I = [], C = []; for (const [cx, cy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= n; i++) { const a = (a0 + i / n) * Math.PI / 2; C.push([cx * (w / 2 - r), cy * (h / 2 - r), Math.cos(a), Math.sin(a)]); }
+  const m = C.length; for (const [o, z] of pr) for (const [x, y, c, s] of C) P.push(x + c * (r + o), y + s * (r + o), z); for (let j = 0; j < pr.length - 1; j++) for (let i = 0; i < m; i++) { const a = j * m + i, b = j * m + (i + 1) % m; I.push(a, b, a + m, b, b + m, a + m); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
 /** profile [(z,y)...] swept along X, smooth */
 function sweepX(pr, x0, x1, bow = 0, nx = 10) {
   const g = new THREE.BufferGeometry(), P = [], N = [], I = [], m = pr.length;
@@ -70,8 +76,15 @@ export function buildCockpit(env) {
     for (let i = 0; i < n; i++) { q(A[i], A[i + 1], B[i + 1], B[i]); q(C[i], C[i + 1], A[i + 1], A[i]); q(D[i], D[i + 1], C[i + 1], C[i]); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); S.add(g, PAD, .8); }
   S.add(rbox(.40, .13, .02, .01), GLOSS, .5, 0, at(-.36, .892, .728, .36));
   // vents with silver frames
-  const vent = (x, w, y = .915) => { S.add(rbox(w + .022, .074, .03, .012), SILV, .38, .75, at(x, y, .722, .12)); S.add(rbox(w, .054, .034, .008), GLOSS, .6, 0, at(x, y, .7195, .12)); for (let i = -1; i <= 1; i++) S.add(rbox(w - .012, .0035, .02, .001), BLK, .5, 0, at(x, y + i * .015, .707, .35)); S.add(rbox(.012, .046, .02, .003), BLK, .5, 0, at(x, y, .706, .12)); };
-  vent(.105, .118); vent(-.030, .118); vent(-.645, .105); vent(.66, .10);
+  // each one is a real opening: frame, side walls, dark back, and slats that stay behind the frame; it follows the curve of the dash
+  const vent = (x, w, h = .052, y = .912) => {
+    const n = V(-.12 * x, .10, -1).normalize(), u = V(0, 1, 0).cross(n).normalize(), M = new THREE.Matrix4().makeBasis(u, n.clone().cross(u), n).setPosition(x, y - .015 * x * x, .702 - .06 * x * x), put = (px, py, pz, rx = 0) => M.clone().multiply(at(px, py, pz, rx));
+    S.add(ringOf(w, h, .009, [[.0082, -.075], [.0082, -.009]]), PAD, .8, 0, M); S.add(ringOf(w, h, .009, [[.0080, -.0095], [.009, -.0085], [.009, -.004], [.0078, -.0012], [.005, 0], [.0025, 0], [.0006, -.0010], [0, -.003]]), SILV, .38, .75, M); S.add(ringOf(w, h, .009, [[0, -.003], [0, -.018]]), [.010, .010, .011], .7, 0, M);
+    S.add(roundRect(w, h, .009), [.004, .004, .0045], .9, 0, put(0, 0, -.0175));
+    for (let k = 0; k < 4; k++) S.add(rbox(w - .001, .0026, .0105, .0012), [.022, .022, .024], .45, 0, put(0, (k - 1.5) * h * .235, -.0100, .30));
+    S.add(rbox(.0085, h * .42, .010, .0025), [.030, .030, .032], .4, 0, put(0, 0, -.0062));
+  };
+  vent(.105, .114); vent(-.030, .114); vent(-.650, .100); vent(.650, .100);
   // centre stack
   S.add(rbox(.285, .142, .03, .012), GLOSS, .10, 0, at(.035, .803, .704, .10)); S.add(rbox(.285, .085, .03, .010), GLOSS, .10, 0, at(.035, .683, .690, .20)); S.add(rbox(.285, .007, .034, .003), SILV, .35, .8, at(.035, .729, .694, .1)); S.add(rbox(.285, .007, .034, .003), SILV, .35, .8, at(.035, .638, .676, .2));
   S.add(new THREE.CylinderGeometry(.021, .021, .02, 24), SILV, .3, .8, at(-.150, .775, .700, Math.PI / 2));
@@ -137,11 +150,12 @@ export function buildCockpit(env) {
   const lever = new THREE.Group(); lever.position.set(.02, .50, .37); { const G = new Soup(); G.add(new THREE.CylinderGeometry(.010, .012, .12, 10), BLK, .5, 0, at(0, .06, 0)); G.add(rbox(.050, .085, .058, .024), LEA, .5, 0, at(0, .145, -.004)); lever.add(G.mesh(wheelMat)); } inn.add(lever);
 
   // --- door mirrors (outside)
-  const E = new Soup(); const DM = [V(.872, 1.045, .60), V(-.872, 1.045, .60)];
+  // the door skin is at .805 here: the shells start 2 cm outside it and only the arm touches the car
+  const E = new Soup(); const DM = [V(.922, 1.066, .60), V(-.922, 1.066, .60)];
   const AIM = [V(.200, -.115, -1), V(-.200, -.115, -1)], MN = DM.map((p, i) => EYE.clone().sub(p).normalize().add(AIM[i].clone().normalize()).normalize());
   DM.forEach((p, i) => { const s = i ? -1 : 1, n = MN[i], q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, V(0, 0, 0), V(0, 1, 0))), put = (d, dx = 0, dy = 0) => new THREE.Matrix4().compose(p.clone().addScaledVector(n, -d).add(V(dx, dy, 0).applyQuaternion(q)), q, V(1, 1, 1));
-    E.add(housing(.236, .162, .118), [.007, .007, .008], .07, 0, put(.012)); E.add(housing(.236, .162, .118, 1), [.55, .26, .03], .12, 0, put(.012));
-    E.add(rbox(.14, .032, .07, .014), [.007, .007, .008], .1, 0, at(s * .800, .985, .665, 0, 0, s * .22)); });
+    E.add(housing(.200, .140, .108), [.007, .007, .008], .07, 0, put(.012)); E.add(housing(.200, .140, .108, 1), [.55, .26, .03], .12, 0, put(.012));
+    E.add(rbox(.100, .028, .058, .013), [.007, .007, .008], .1, 0, at(s * .863, .994, .672, 0, 0, s * .36)); });
   const extMat = new THREE.MeshStandardMaterial({ vertexColors: true, envMap: env, roughness: 1, metalness: 1 }); extMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 rm; varying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm=rm;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRm.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRm.y;'); }; extMat.customProgramCacheKey = () => 'mirrorhousing';
   ext.add(E.mesh(extMat));
   const mirrorHousing = new Soup().add(rbox(.255, .072, .026, .012), GLOSS, .4).mesh(wheelMat); inn.add(mirrorHousing);
@@ -149,8 +163,8 @@ export function buildCockpit(env) {
     inn, ext, spin, cluster: drawCluster, screen, huMat, huTex: hu.t, cockpit, mirrorHousing,
     // position, size, where each mirror should look (car space), field of view across
     mirrors: [
-      { name: 'L', pos: DM[0], w: .200, h: .128, r: .035, aim: AIM[0], fov: 38 },
-      { name: 'R', pos: DM[1], w: .200, h: .128, r: .035, aim: AIM[1], fov: 38 },
+      { name: 'L', pos: DM[0], w: .172, h: .110, r: .032, aim: AIM[0], fov: 38 },
+      { name: 'R', pos: DM[1], w: .172, h: .110, r: .032, aim: AIM[1], fov: 38 },
       { name: 'C', pos: MC, w: .236, h: .056, r: .012, aim: V(.0, -.045, -1), fov: 34 }],
     setGear(g) { lever.rotation.x = { P: .30, R: .16, N: .04, D: -.08 }[g] ?? 0; }
   };

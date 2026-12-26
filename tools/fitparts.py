@@ -91,7 +91,7 @@ def visors(B,G):
     c=np.stack([ROOFX,ROOFZ],-1); s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; at=lambda x0,x1,n:np.stack([np.interp(np.linspace(np.interp(x0,ROOFX,s),np.interp(x1,ROOFX,s),n),s,ROOFX),np.interp(np.linspace(np.interp(x0,ROOFX,s),np.interp(x1,ROOFX,s),n),s,ROOFZ)],-1)
     for x0,x1,n in((1.33,2.150,34),(2.158,3.02,34)):
         p=at(x0,x1,n); t=normalise(np.gradient(p,axis=0)); dn=np.stack([t[:,1],-t[:,0]],-1); dn=np.where(dn[:,1:]>0,-dn,dn); u=np.linspace(0,1,n); wd=.056*np.minimum(1,np.minimum(.30+u*7,(1-u)*12+.62)); rows=[]
-        for v,o in((-.10,-.002),(-.08,.006),(.10,.010),(.55,.014),(.93,.0165),(1.0,.0150),(1.0,.0115),(.5,.010),(.0,.004)):
+        for v,o in((-.10,.0015),(-.08,.006),(.10,.010),(.55,.014),(.93,.0165),(1.0,.0150),(1.0,.0115),(.5,.010),(.0,.004)):
             q=p+dn*(wd*v)[:,None]; y=on_side(B,q[:,0],q[:,1]); n_=B.base_normal(np.stack([q[:,0],y,q[:,1]],-1)); rows.append(np.stack([q[:,0],y,q[:,1]],-1)+n_*o)
         G.grid(np.stack(rows,1),'visor',50.,closed=True,caps=True)
 def handles(B,G):

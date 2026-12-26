@@ -14,7 +14,7 @@ const ease = (a, b, k) => a + (b - a) * k;
 export class Drive {
   constructor({ renderer, world, camera, store, sfx, toast }) {
     Object.assign(this, { renderer, world, scene: world.scene, cam: camera, store, sfx, toast }); this.cols = world.data.colliders; this.car = new Vehicle(this.cols); this.on = false; this.view = 'seat'; this.look = 'front';
-    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true); this.sSteer = store.get('sBtn', 1); this.brkT = -1e9;
+    this.hint = store.get('hint', true); this.pip = store.get('pip', true); this.selfC = store.get('selfC', false); this.rcam = store.get('rcam', true); this.pdc = store.get('pdc', true); this.lights = store.get('lights', true); this.antler = store.get('antler', true); this.sSteer = store.get('sBtn', 1); this.brkT = -1e9;
     this.yaw = this.pit = 0; this.e = EYE.clone(); this.ey = 0; this.ep = -.09; this.fov = 60; this.leanK = 0; this.dragY = this.dragP = 0; this.tick = 0; this.stats = null; this.auto = false; this.keys = new Set(); this.steerT = null;
     this.build(); this.controls(); this.reset();
   }
@@ -24,7 +24,7 @@ export class Drive {
     const C = this.C = buildCockpit(P.env); C.inn.traverse(o => o.layers.set(1)); body.add(C.inn, C.ext);
     const [rw, zf, zr, hx] = P.w; this.wheels = [];
     for (const [z, f] of [[zf, 1], [zr, 0]]) for (const s of [1, -1]) { const st = new THREE.Group(); st.position.set(s * (hx + .005), rw, z); const m = new THREE.InstancedMesh(P.wheelGeo, P.wheelMat, 1); m.setColorAt(0, new THREE.Color(.62, .63, .65)); m.frustumCulled = false; st.add(m); root.add(st); this.wheels.push({ st, m, s, f, rw }); }
-    body.add(this.trim(P));
+    body.add(this.trim(P), this.antlers = this.makeAntlers(P)); this.antlers.visible = this.antler;
     // contact shadow
     const sh = this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 5.4).rotateX(-PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'varying vec2 p; float bx(vec2 q,vec2 h,float r){ vec2 d=abs(q)-h+r; return length(max(d,0.))+min(max(d.x,d.y),0.)-r; } void main(){ float d=bx(p,vec2(.80,1.95),.3); float a=.80*(1.-smoothstep(-.55,.42,d)); a=max(a,.35*(1.-smoothstep(-.2,.7,d))); gl_FragColor=vec4(0.,0.,0.,a); }' }));
@@ -60,6 +60,23 @@ export class Drive {
     const a = V(D.wiper), b = V(D.wiperE), arm = box(a.distanceTo(b) + .03, .016, .012, black), n = V(D.wiper.slice(3)); arm.position.copy(a).add(b).multiplyScalar(.5).addScaledVector(n, .022); const u = b.clone().sub(a).normalize(), w = n.clone().cross(u).normalize(); arm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, w, u.clone().cross(w))); G.add(arm); sit(box(.075, .045, .03, black), D.wiper, .014);
     const aerial = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .006, .20, 6), black); aerial.position.set(0, 1.575, -1.20); aerial.rotation.x = -.85; const foot = new THREE.Mesh(new THREE.SphereGeometry(.034, 10, 6), black); foot.scale.set(.7, .55, 1.2); foot.position.set(0, 1.500, -1.12); G.add(aerial, foot); return G;
   }
+  /** a pair of brown soft-toy reindeer antlers clipped to the roof edge above the front doors */
+  makeAntlers(P) {
+    const G = new THREE.Group(), [x, y, z] = P.decals.antler, m = new THREE.MeshStandardMaterial({ color: new THREE.Color(.135, .060, .027), roughness: 1, envMap: P.env, envMapIntensity: .85 });
+    m.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vO; float h3(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+        float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+        .replace('#include <normal_fragment_maps>', `float px=length(fwidth(vO)), nap=1.-smoothstep(.0012,.005,px); vec3 q=vO*420.;                    // short pile, fading out where it would only flicker
+          normal=normalize(normal+(vec3(n3(q),n3(q+31.),n3(q+67.))-.5)*.85*nap); float pile=n3(vO*vec3(520.,260.,520.)), soft=n3(vO*38.);
+          diffuseColor.rgb*=mix(1.,.62+.76*pile,nap)*(.86+.28*soft); diffuseColor.rgb*=1.-.45*(1.-smoothstep(.0006,.0022+px,abs(vO.z)));      // sewn edge`)
+        .replace('#include <opaque_fragment>', 'float rim=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); outgoingLight+=vec3(.17,.10,.06)*rim*.5;\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'plush'; const strap = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .6, envMap: P.env });
+    for (const s of [1, -1]) { const g = new THREE.Group(), a = new THREE.Mesh(P.antlerGeo, m), b = new THREE.Mesh(new THREE.CylinderGeometry(.036, .043, .022, 24), strap); g.position.set(s * x, y, z); g.scale.x = s; a.position.y = .040; b.position.y = .004; b.rotation.z = -.32; b.rotation.x = .12; g.rotation.y = s * .10; g.add(a, b); G.add(g); }
+    return G;
+  }
   quad(S, a, b, c, d, col) { if (S.n >= S.max) return; const p = S.m.geometry.attributes.position.array, k = S.m.geometry.attributes.color.array; let i = S.n * 18, j = S.n * 24; for (const q of [a, b, c, a, c, d]) { p[i++] = q[0]; p[i++] = q[2] ?? .022; p[i++] = q[1]; for (const v of col) k[j++] = v; } S.n++; }
   seg(S, a, b, w, col) { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, x = -dz / l * w / 2, z = dx / l * w / 2; this.quad(S, [a[0] + x, a[1] + z], [b[0] + x, b[1] + z], [b[0] - x, b[1] - z], [a[0] - x, a[1] - z], col); }
   flush(S) { S.m.geometry.setDrawRange(0, S.n * 6); S.m.geometry.attributes.position.needsUpdate = S.m.geometry.attributes.color.needsUpdate = true; }
@@ -68,7 +85,7 @@ export class Drive {
   controls() {
     this.sb = new SteerSlides($('sL'), $('sR'), () => { this.takeOver(); this.steerT = null; }); this.sb.sens = this.sSteer;
     this.ped = { brake: 0, gas: 0 }; this.slides = [];
-    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); this.slides.push(new Slide(el, (e, r) => clamp((r.bottom - e.clientY) / r.height * 1.12, k === 'brake' ? .2 : .06, 1), v => { this.ped[k] = v; fill.style.height = v * 100 + '%'; }, () => this.takeOver())); }
+    for (const k of ['brake', 'gas']) { const el = $(k), fill = el.querySelector('i'); this.slides.push(new Slide([el], q => { const r = el.getBoundingClientRect(); return [clamp((r.bottom - q.y) / r.height * 1.12, k === 'brake' ? .2 : .06, 1), el]; }, v => { this.ped[k] = v; fill.style.height = v * 100 + '%'; }, () => this.takeOver())); }
     document.querySelectorAll('#gears button').forEach(b => b.onclick = () => { this.takeOver(); this.shift(b.dataset.g); });
     document.querySelectorAll('#glance button').forEach(b => b.onclick = () => this.setLook(this.look === b.dataset.l ? 'front' : b.dataset.l));
     $('centre').onclick = () => { this.takeOver(); this.steerT = 0; }; $('hintB').onclick = () => { this.hint = !this.hint; this.store.set('hint', this.hint); this.replan(); this.sync(); }; $('demo').onclick = () => this.demo(); $('replan').onclick = () => { this.replan(); this.toast('已由目前位置重新計算路線'); };
